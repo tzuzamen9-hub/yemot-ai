@@ -2,7 +2,6 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -11,7 +10,8 @@ app.use(express.json());
 
 const port = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL;
-const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const ELEVENLABS_API_KEY = (process.env.ELEVENLABS_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
 const VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
@@ -20,24 +20,79 @@ const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
 app.use('/audio', express.static(audioDir));
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const conversations = new Map();
 
-// הנחיית המערכת המדויקת עבור הבינה המלאכותית
-const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אדיב ומדויק בעברית.
-המשתמש מדבר אליך דרך שיחת טלפון רגילה (איכות שמע טלפונית).
-כללים חשובים:
-1. האזן היטב להקלטה בעברית, הבן את כוונת השואל גם אם איכות הקו מעט משובשת, וענה ישירות לעניין.
-2. אם ההקלטה ריקה או לא ברורה לחלוטין, אמור בנימוס: "סליחה, לא שמעתי ברור, תוכל לחזור על השאלה?".
-3. ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, נקודות או רשימות.`;
+const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ומדויק בעברית.
+ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, נקודות, סוגריים או רשימות.
+אם השאלה לא ברורה, בקש בנימוס לחזור עליה.`;
 
 function sanitizeForYemot(text) {
   return text
     .replace(/[\r\n]+/g, ' ')
-    .replace(/["'=&.*#]/g, '')
+    .replace(/["'=&.*#:;-]/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
+// 1. תמלול ההקלטה בעברית באמצעות Whisper Large V3 של Groq
+async function transcribeWithGroq(audioBuffer) {
+  const groqAudioUrl = 'https://' + 'https://groq.com';
+  
+  const formData = new FormData();
+  const blob = new Blob([audioBuffer], { type: 'audio/wav' });
+  formData.append('file', blob, 'audio.wav');
+  formData.append('model', 'whisper-large-v3');
+  formData.append('language', 'he'); // מיקוד מדויק בשפה העברית
+  formData.append('prompt', 'שיחת טלפון בעברית. שאלות ובקשות של משתמש.');
+
+  const response = await fetch(groqAudioUrl, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${GROQ_API_KEY}`
+    },
+    body: formData
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Groq Whisper error: ${response.status} - ${errText}`);
+  }
+
+  const data = await response.json();
+  return (data.text || '').trim();
+}
+
+// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Groq
+async function askGroqChat(history) {
+  const groqChatUrl = 'https://' + 'https://groq.com';
+
+  const response = await fetch(groqChatUrl, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${GROQ_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...history
+      ],
+      temperature: 0.3,
+      max_tokens: 250
+    })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
+  }
+
+  const data = await response.json();
+  return (data.choices?.[0]?.message?.content || '').trim();
+}
+
+// 3. המרת תשובה לקול (אופציונלי עם ElevenLabs)
 async function textToSpeechFile(text, fileName) {
   const elevenUrl = 'https://' + 'api.elevenlabs.io/v1/text-to-speech/' + VOICE_ID;
   const response = await fetch(elevenUrl, {
@@ -66,13 +121,10 @@ app.all('/yemot', upload.any(), async (req, res) => {
   const params = { ...req.query, ...req.body };
   const callId = params.ApiCallId || 'default_call';
   let audioBuffer = null;
-  let mimeType = 'audio/wav';
 
   if (req.files && req.files.length > 0) {
     audioBuffer = req.files[0].buffer;
-    mimeType = req.files[0].mimetype || 'audio/wav';
-  }
-  else if (params.user_audio || params.what) {
+  } else if (params.user_audio || params.what) {
     const rawAudio = params.user_audio || params.what;
     const filePath = Array.isArray(rawAudio) ? rawAudio[rawAudio.length - 1] : rawAudio;
 
@@ -110,33 +162,22 @@ app.all('/yemot', upload.any(), async (req, res) => {
     return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=user_audio,no,record');
   }
 
-  // שלב 2: עיבוד ב-Gemini
+  // שלב 2: תמלול ומענה עם Groq
   try {
+    const userText = await transcribeWithGroq(audioBuffer);
+    console.log('User said (Groq Whisper):', userText);
+
+    if (!userText || userText.length < 2) {
+      return res.send('read=t-סליחה לא שמעתי ברור אנא חזרו על השאלה לאחר הצליל=user_audio,no,record');
+    }
+
     const history = conversations.get(callId) || [];
-    const audioBase64 = audioBuffer.toString('base64');
+    history.push({ role: 'user', content: userText });
 
-    // צירוף הנחיה קצרה להקלטה כדי שהמודל יתמקד בהבנת העברית
-    history.push({
-      role: 'user',
-      parts: [
-        { inlineData: { data: audioBase64, mimeType } },
-        { text: 'האזן להקלטה בעברית וענה לשאלה או לבקשה שנאמרה בה בקצרה ולעניין.' }
-      ]
-    });
+    const aiReply = await askGroqChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
+    console.log('AI Reply (Groq):', aiReply);
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: history,
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.3, // מוריד "הזיות" והמצאות והופך את התשובה למדויקת יותר
-      }
-    });
-
-    const aiReply = response.text || 'סליחה, לא הצלחתי להבין.';
-    console.log('AI Reply:', aiReply); // הדפסת התשובה ללוג כדי שתוכל לראות מה הוא הבין
-
-    history.push({ role: 'model', parts: [{ text: aiReply }] });
+    history.push({ role: 'assistant', content: aiReply });
     conversations.set(callId, history);
 
     if (ELEVENLABS_API_KEY && PUBLIC_URL) {
@@ -153,7 +194,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     return res.send(`read=t-${cleanReply}=user_audio,no,record`);
 
   } catch (error) {
-    console.error('Gemini Error:', error);
+    console.error('Groq Error:', error);
     return res.send('id_list_message=t-אירעה שגיאה זמנית.&go_to_folder=hangup');
   }
 });
