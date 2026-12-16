@@ -9,7 +9,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
 const port = process.env.PORT || 3000;
-const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://onrender.com').trim().replace(/\/$/, '');
+const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://yemot-ai-seu0.onrender.com').trim().replace(/\/$/, '');
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
@@ -24,7 +24,6 @@ const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ו
 ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים קצרים), המתאימה להקראה בטלפון, ללא כוכביות, סוגריים או רשימות.
 אם השאלה לא ברורה, בקש בנימוס לחזור עליה.`;
 
-// פונקציית עזר לפיצול טקסט למשפטים קצרים עבור יצירת שמע
 function splitTextForTTS(text, maxLen = 180) {
   const clean = text.replace(/[*#_`~]/g, '').replace(/\s+/g, ' ').trim();
   const words = clean.split(' ');
@@ -43,14 +42,12 @@ function splitTextForTTS(text, maxLen = 180) {
   return chunks;
 }
 
-// יצירת קובץ שמע MP3 בעברית (ללא צורך במפתח API נוסף)
 async function createHebrewAudioFile(text, fileName) {
   const chunks = splitTextForTTS(text, 180);
   const buffers = [];
 
   for (const chunk of chunks) {
-    const ttsBase = 'https://' + 'translate.googleapis' + '.com/translate_tts';
-    const url = `${ttsBase}?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=iw&client=tw-ob`;
+    const url = `https://googleapis.com{encodeURIComponent(chunk)}&tl=iw&client=tw-ob`;
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
@@ -66,7 +63,6 @@ async function createHebrewAudioFile(text, fileName) {
   const filePath = path.join(audioDir, fileName);
   fs.writeFileSync(filePath, finalBuffer);
 
-  // מחיקת קבצים ישנים בני יותר מ-15 דקות כדי לשמור על השרת נקי
   try {
     const now = Date.now();
     for (const file of fs.readdirSync(audioDir)) {
@@ -80,10 +76,7 @@ async function createHebrewAudioFile(text, fileName) {
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
 
-// תמלול ההקלטה בעברית באמצעות Whisper Large V3 של Groq
 async function transcribeWithGroq(audioBuffer) {
-  const groqAudioUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'audio', 'transcriptions'].join('/');
-  
   const formData = new FormData();
   const blob = new Blob([audioBuffer], { type: 'audio/wav' });
   formData.append('file', blob, 'audio.wav');
@@ -91,7 +84,7 @@ async function transcribeWithGroq(audioBuffer) {
   formData.append('language', 'he');
   formData.append('prompt', 'שיחת טלפון בעברית. שאלות ובקשות של משתמש.');
 
-  const response = await fetch(groqAudioUrl, {
+  const response = await fetch('https://groq.com', {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${GROQ_API_KEY}` },
     body: formData
@@ -105,11 +98,8 @@ async function transcribeWithGroq(audioBuffer) {
   return (data.text || '').trim();
 }
 
-// קבלת תשובה חכמה בעברית באמצעות Groq
 async function askGroqChat(history) {
-  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
-
-  const response = await fetch(groqChatUrl, {
+  const response = await fetch('https://groq.com', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${GROQ_API_KEY}`,
@@ -152,8 +142,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
       try {
         const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
         const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-        const yemotBase = ['https:/', 'www.call2all.co.il', 'ym', 'api', 'DownloadFile'].join('/');
-        const downloadUrl = `${yemotBase}?token=${encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+        const downloadUrl = `https://call2all.co.il{encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
         
         const fileRes = await fetch(downloadUrl);
         const contentType = fileRes.headers.get('content-type') || '';
@@ -198,7 +187,6 @@ app.all('/yemot', upload.any(), async (req, res) => {
     history.push({ role: 'assistant', content: aiReply });
     conversations.set(callId, history);
 
-    // יצירת קובץ שמע MP3 והשמעתו דרך פקודת f- של ימות המשיח
     const fileName = `reply_${callId}_${Date.now()}.mp3`;
     const audioUrl = await createHebrewAudioFile(aiReply, fileName);
     console.log('Playing audio URL:', audioUrl);
