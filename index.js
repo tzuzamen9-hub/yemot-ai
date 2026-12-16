@@ -23,10 +23,18 @@ app.use('/audio', express.static(audioDir));
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const conversations = new Map();
 
+// הנחיית המערכת המדויקת עבור הבינה המלאכותית
+const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אדיב ומדויק בעברית.
+המשתמש מדבר אליך דרך שיחת טלפון רגילה (איכות שמע טלפונית).
+כללים חשובים:
+1. האזן היטב להקלטה בעברית, הבן את כוונת השואל גם אם איכות הקו מעט משובשת, וענה ישירות לעניין.
+2. אם ההקלטה ריקה או לא ברורה לחלוטין, אמור בנימוס: "סליחה, לא שמעתי ברור, תוכל לחזור על השאלה?".
+3. ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, נקודות או רשימות.`;
+
 function sanitizeForYemot(text) {
   return text
     .replace(/[\r\n]+/g, ' ')
-    .replace(/["'=&.]/g, '')
+    .replace(/["'=&.*#]/g, '')
     .trim();
 }
 
@@ -68,8 +76,6 @@ app.all('/yemot', upload.any(), async (req, res) => {
     const rawAudio = params.user_audio || params.what;
     const filePath = Array.isArray(rawAudio) ? rawAudio[rawAudio.length - 1] : rawAudio;
 
-    console.log('Trying to download file:', filePath, 'User set:', !!YEMOT_USER, 'Pass set:', !!YEMOT_PASS);
-
     if (filePath && YEMOT_USER && YEMOT_PASS) {
       try {
         const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
@@ -79,14 +85,9 @@ app.all('/yemot', upload.any(), async (req, res) => {
         
         const fileRes = await fetch(downloadUrl);
         const contentType = fileRes.headers.get('content-type') || '';
-        console.log('Yemot response status:', fileRes.status, 'Content-Type:', contentType);
 
         if (fileRes.ok && !contentType.includes('application/json') && !contentType.includes('text/html')) {
           audioBuffer = Buffer.from(await fileRes.arrayBuffer());
-          console.log('Audio downloaded successfully! Size:', audioBuffer.length);
-        } else {
-          const errText = await fileRes.text();
-          console.error('Yemot returned error instead of audio:', errText);
         }
       } catch (err) {
         console.error('Error downloading file from Yemot:', err);
@@ -96,16 +97,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
 
   // שלב 1: תחילת שיחה
   if (!audioBuffer) {
-    conversations.set(callId, [
-      {
-        role: 'user',
-        parts: [{ text: 'הנחיה למערכת: אתה עוזר קולי טלפוני בעברית. ענה תמיד בקצרה, במשפט אחד או שניים, בצורה ברורה וטבעית לדיבור.' }]
-      },
-      {
-        role: 'model',
-        parts: [{ text: 'מובן, אענה בקצרה ובעברית טבעית.' }]
-      }
-    ]);
+    conversations.set(callId, []);
 
     if (ELEVENLABS_API_KEY && PUBLIC_URL) {
       try {
@@ -123,17 +115,27 @@ app.all('/yemot', upload.any(), async (req, res) => {
     const history = conversations.get(callId) || [];
     const audioBase64 = audioBuffer.toString('base64');
 
+    // צירוף הנחיה קצרה להקלטה כדי שהמודל יתמקד בהבנת העברית
     history.push({
       role: 'user',
-      parts: [{ inlineData: { data: audioBase64, mimeType } }]
+      parts: [
+        { inlineData: { data: audioBase64, mimeType } },
+        { text: 'האזן להקלטה בעברית וענה לשאלה או לבקשה שנאמרה בה בקצרה ולעניין.' }
+      ]
     });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.5-flash',
       contents: history,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        temperature: 0.3, // מוריד "הזיות" והמצאות והופך את התשובה למדויקת יותר
+      }
     });
 
     const aiReply = response.text || 'סליחה, לא הצלחתי להבין.';
+    console.log('AI Reply:', aiReply); // הדפסת התשובה ללוג כדי שתוכל לראות מה הוא הבין
+
     history.push({ role: 'model', parts: [{ text: aiReply }] });
     conversations.set(callId, history);
 
