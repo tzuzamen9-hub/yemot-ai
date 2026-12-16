@@ -12,6 +12,8 @@ app.use(express.json());
 const port = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL;
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
+const YEMOT_USER = process.env.YEMOT_USER;
+const YEMOT_PASS = process.env.YEMOT_PASS;
 const VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
 
 const audioDir = path.join(__dirname, 'public', 'audio');
@@ -29,7 +31,8 @@ function sanitizeForYemot(text) {
 }
 
 async function textToSpeechFile(text, fileName) {
-  const response = await fetch(`https://elevenlabs.io{VOICE_ID}`, {
+  const elevenUrl = 'https://' + 'api.elevenlabs.io/v1/text-to-speech/' + VOICE_ID;
+  const response = await fetch(elevenUrl, {
     method: 'POST',
     headers: {
       'xi-api-key': ELEVENLABS_API_KEY,
@@ -52,27 +55,28 @@ async function textToSpeechFile(text, fileName) {
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 
-  // איחוד כל הפרמטרים מ-GET ומ-POST
   const params = { ...req.query, ...req.body };
-  console.log('Incoming Yemot params:', params);
-
   const callId = params.ApiCallId || 'default_call';
   let audioBuffer = null;
   let mimeType = 'audio/wav';
 
-  // בדיקה 1: האם התקבל קובץ מצורף ישירות
+  // בדיקה 1: קובץ מצורף ישירות
   if (req.files && req.files.length > 0) {
     audioBuffer = req.files[0].buffer;
     mimeType = req.files[0].mimetype || 'audio/wav';
   }
-  // בדיקה 2: האם ימות המשיח שלחו נתיב קובץ (what או user_audio)
-  else if (params.what || params.user_audio) {
-    const filePath = params.what || params.user_audio;
-    const token = params.token;
-    if (token && filePath) {
+  // בדיקה 2: נתיב קובץ מ-user_audio או what (תומך גם במערך וגם במחרוזת)
+  else if (params.user_audio || params.what) {
+    const rawAudio = params.user_audio || params.what;
+    const filePath = Array.isArray(rawAudio) ? rawAudio[rawAudio.length - 1] : rawAudio;
+
+    if (filePath && YEMOT_USER && YEMOT_PASS) {
       try {
         const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
-        const downloadUrl = `https://call2all.co.il{encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+        const token = `${YEMOT_USER}:${YEMOT_PASS}`;
+        const yemotBase = 'https://' + 'www.call2all.co.il/ym/api/DownloadFile';
+        const downloadUrl = `${yemotBase}?token=${encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+        
         const fileRes = await fetch(downloadUrl);
         if (fileRes.ok) {
           audioBuffer = Buffer.from(await fileRes.arrayBuffer());
