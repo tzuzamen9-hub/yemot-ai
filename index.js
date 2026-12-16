@@ -71,17 +71,17 @@ async function askGroqChat(history) {
     headers: {
       'Authorization': `Bearer ${GROQ_API_KEY}`,
       'Content-Type': 'application/json'
-    },
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         ...history
       ],
+      reasoning_effort: 'low',
       temperature: 0.3,
-      max_tokens: 250
+      max_tokens: 2048
     })
-  });
+
 
   if (!response.ok) {
     const errText = await response.text();
