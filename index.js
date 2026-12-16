@@ -28,11 +28,11 @@ const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ו
 
 function sanitizeForYemot(text) {
   return text
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/["'=&.*#:;-]/g, ' ')
+    .replace(/[^א-תa-zA-Z0-9\s]/g, ' ') // משאיר רק אותיות, מספרים ורווחים
     .replace(/\s+/g, ' ')
     .trim();
 }
+
 
 // 1. תמלול ההקלטה בעברית באמצעות Whisper Large V3 של Groq
 async function transcribeWithGroq(audioBuffer) {
