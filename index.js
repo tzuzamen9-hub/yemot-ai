@@ -49,7 +49,7 @@ async function createHebrewAudioFile(text, fileName) {
   const buffers = [];
 
   for (const chunk of chunks) {
-    const ttsBase = ['https:/', 'https://google.com', 'translate_tts'].join('/');
+    const ttsBase = ['https:/', 'translate' + '.googleapis.com', 'translate_tts'].join('/');
     const url = `${ttsBase}?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=iw&client=tw-ob`;
     const res = await fetch(url, {
       headers: {
