@@ -6,11 +6,13 @@ const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
-const port = process.env.PORT || 3000;
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 
+const port = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL;
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
-const VOICE_ID = '21m00Tcm4TlvDq8ikWAM'; // קול ברירת מחדל של ElevenLabs
+const VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
@@ -36,33 +38,55 @@ async function textToSpeechFile(text, fileName) {
     body: JSON.stringify({
       text: text,
       model_id: 'eleven_flash_v2_5',
-      voice_settings: {
-        stability: 0.5,
-        similarity_boost: 0.75
-      }
+      voice_settings: { stability: 0.5, similarity_boost: 0.75 }
     }),
   });
 
-  if (!response.ok) {
-    throw new Error(`ElevenLabs error: ${response.statusText}`);
-  }
+  if (!response.ok) throw new Error(`ElevenLabs error: ${response.statusText}`);
 
-  const arrayBuffer = await response.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const filePath = path.join(audioDir, fileName);
-  fs.writeFileSync(filePath, buffer);
-
+  const buffer = Buffer.from(await response.arrayBuffer());
+  fs.writeFileSync(path.join(audioDir, fileName), buffer);
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
 
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 
-  const callId = req.query.ApiCallId || req.body.ApiCallId || 'default_call';
-  const audioFile = req.files && req.files.length > 0 ? req.files[0] : null;
+  // איחוד כל הפרמטרים מ-GET ומ-POST
+  const params = { ...req.query, ...req.body };
+  console.log('Incoming Yemot params:', params);
 
-  // שלב 1: תחילת שיחה
-  if (!audioFile) {
+  const callId = params.ApiCallId || 'default_call';
+  let audioBuffer = null;
+  let mimeType = 'audio/wav';
+
+  // בדיקה 1: האם התקבל קובץ מצורף ישירות
+  if (req.files && req.files.length > 0) {
+    audioBuffer = req.files[0].buffer;
+    mimeType = req.files[0].mimetype || 'audio/wav';
+  }
+  // בדיקה 2: האם ימות המשיח שלחו נתיב קובץ (what או user_audio)
+  else if (params.what || params.user_audio) {
+    const filePath = params.what || params.user_audio;
+    const token = params.token;
+    if (token && filePath) {
+      try {
+        const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
+        const downloadUrl = `https://call2all.co.il{encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+        const fileRes = await fetch(downloadUrl);
+        if (fileRes.ok) {
+          audioBuffer = Buffer.from(await fileRes.arrayBuffer());
+        } else {
+          console.error('Failed to download from Yemot:', fileRes.status);
+        }
+      } catch (err) {
+        console.error('Error downloading file from Yemot:', err);
+      }
+    }
+  }
+
+  // שלב 1: תחילת שיחה (אין עדיין הקלטה)
+  if (!audioBuffer) {
     conversations.set(callId, [
       {
         role: 'user',
@@ -85,14 +109,14 @@ app.all('/yemot', upload.any(), async (req, res) => {
     return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=user_audio,no,record');
   }
 
-  // שלב 2: קבלת השאלה ועיבוד ב-Gemini
+  // שלב 2: קבלת ההקלטה ועיבוד ב-Gemini
   try {
     const history = conversations.get(callId) || [];
-    const audioBase64 = audioFile.buffer.toString('base64');
+    const audioBase64 = audioBuffer.toString('base64');
 
     history.push({
       role: 'user',
-      parts: [{ inlineData: { data: audioBase64, mimeType: audioFile.mimetype || 'audio/wav' } }]
+      parts: [{ inlineData: { data: audioBase64, mimeType } }]
     });
 
     const response = await ai.models.generateContent({
