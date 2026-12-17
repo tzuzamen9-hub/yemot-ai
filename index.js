@@ -75,7 +75,11 @@ async function askGroqChat(history) {
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        {
+  role: 'system',
+  content: 'ענה בעברית פשוטה, קצרה וברורה המיועדת להקראה בטלפון. אל תשתמש בכוכביות,ראשי תיבות, סולמיות, סוגריים, נקודותיים, אימוגים או רשימות. כתוב משפטים קצרים עם פסיקים ונקודות בלבד.'
+}
+
         ...history
       ],
       temperature: 0.3,
