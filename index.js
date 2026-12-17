@@ -46,18 +46,17 @@ async function askGroqChat(userQuestion) {
     },
     body: JSON.stringify({
       model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-      messages: [
+        messages: [
         {
           role: 'system',
-          content: 'ענה בעברית טבעית, ברורה וקצרה המיועדת להקראה קולית בטלפון. אל תשתמש בכוכביות, סולמיות, סוגריים או רשימות. כתוב משפטים קצרים עם פסיקים ונקודות.'
+          content: 'ענה בעברית ברורה, טבעית ותמציתית תוך משפט אחד או שניים. אל תשתמש בכוכביות, סולמיות או סימנים מיוחדים.'
         },
         {
           role: 'user',
           content: userQuestion
         }
       ],
-      temperature: 0.6,
-      max_tokens: 400
+      max_tokens: 1500,
     })
   });
 
