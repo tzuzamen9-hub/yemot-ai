@@ -11,6 +11,7 @@ app.use(express.json());
 const port = process.env.PORT || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://yemot-ai-seu0.onrender.com').trim().replace(/\/$/, '');
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const GROQ_CHAT_MODEL = (process.env.GROQ_CHAT_MODEL || 'llama-3.3-70b-versatile').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
 
@@ -25,7 +26,7 @@ const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ו
 אם השאלה לא ברורה, בקש בנימוס לחזור עליה.`;
 
 function splitTextForTTS(text, maxLen = 180) {
-  const clean = text.replace(/[*#_`~]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/[*#_`~()[\]]/g, '').replace(/\s+/g, ' ').trim();
   const words = clean.split(' ');
   const chunks = [];
   let current = '';
@@ -47,7 +48,7 @@ async function createHebrewAudioFile(text, fileName) {
   const buffers = [];
 
   for (const chunk of chunks) {
-    const url = `https://googleapis.com{encodeURIComponent(chunk)}&tl=iw&client=tw-ob`;
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=iw&client=tw-ob`;
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
@@ -84,7 +85,7 @@ async function transcribeWithGroq(audioBuffer) {
   formData.append('language', 'he');
   formData.append('prompt', 'שיחת טלפון בעברית. שאלות ובקשות של משתמש.');
 
-  const response = await fetch('https://groq.com', {
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${GROQ_API_KEY}` },
     body: formData
@@ -99,21 +100,20 @@ async function transcribeWithGroq(audioBuffer) {
 }
 
 async function askGroqChat(history) {
-  const response = await fetch('https://groq.com', {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${GROQ_API_KEY}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      model: 'openai/gpt-oss-120b',
+      model: GROQ_CHAT_MODEL,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        ...history
+        ...history.slice(-10) // שומר עד 10 הודעות אחרונות לשיחה מהירה וממוקדת
       ],
-      reasoning_effort: 'low',
       temperature: 0.3,
-      max_tokens: 2048
+      max_tokens: 220
     })
   });
 
@@ -142,8 +142,8 @@ app.all('/yemot', upload.any(), async (req, res) => {
       try {
         const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
         const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-        const downloadUrl = `https://call2all.co.il{encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
-        
+        const downloadUrl = `https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+
         const fileRes = await fetch(downloadUrl);
         const contentType = fileRes.headers.get('content-type') || '';
 
@@ -178,10 +178,15 @@ app.all('/yemot', upload.any(), async (req, res) => {
       return res.send(`read=f-${retryUrl}=user_audio,no,record`);
     }
 
+    if (/^(ביי|להתראות|תודה ביי|סיים|ניתוק)$/i.test(userText.trim())) {
+      conversations.delete(callId);
+      return res.send('id_list_message=t-תודה שהתקשרתם, להתראות.&go_to_folder=hangup');
+    }
+
     const history = conversations.get(callId) || [];
     history.push({ role: 'user', content: userText });
 
-    const aiReply = await askGroqChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
+    const aiReply = (await askGroqChat(history)) || 'סליחה, לא הצלחתי לענות על כך.';
     console.log('AI Reply (Groq):', aiReply);
 
     history.push({ role: 'assistant', content: aiReply });
@@ -192,7 +197,6 @@ app.all('/yemot', upload.any(), async (req, res) => {
     console.log('Playing audio URL:', audioUrl);
 
     return res.send(`read=f-${audioUrl}=user_audio,no,record`);
-
   } catch (error) {
     console.error('Error:', error);
     return res.send('id_list_message=t-אירעה שגיאה זמנית.&go_to_folder=hangup');
