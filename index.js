@@ -36,7 +36,7 @@ function sanitizeForYemot(text) {
 
 // 1. תמלול ההקלטה בעברית באמצעות Whisper Large V3 של Groq
 async function transcribeWithGroq(audioBuffer) {
-  const groqAudioUrl = 'https://' + 'https://groq.com';
+  const groqAudioUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'audio', 'transcriptions'].join('/');
   
   const formData = new FormData();
   const blob = new Blob([audioBuffer], { type: 'audio/wav' });
@@ -64,7 +64,7 @@ async function transcribeWithGroq(audioBuffer) {
 
 // 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Groq
 async function askGroqChat(history) {
-  const groqChatUrl = 'https://' + 'https://groq.com';
+  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
 
   const response = await fetch(groqChatUrl, {
     method: 'POST',
