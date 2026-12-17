@@ -9,17 +9,16 @@ const port = process.env.PORT || 3000;
 
 const PUBLIC_URL = process.env.PUBLIC_URL;
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
-const XAI_API_KEY = process.env.XAI_API_KEY;
-const GROK_MODEL = process.env.GROK_MODEL || 'grok-3-mini';
-const VOICE_ID = '21m00Tcm4TlvDq8ikWAM'; // קול ברירת מחדל של ElevenLabs
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const GROQ_CHAT_MODEL = process.env.GROQ_CHAT_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_STT_MODEL = process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo';
+const VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
 app.use('/audio', express.static(audioDir));
 
 const conversations = new Map();
-const MAX_HISTORY_MESSAGES = 20;
-const AUDIO_MAX_AGE_MS = 15 * 60 * 1000; // 15 דקות
 
 function sanitizeForYemot(text) {
   return text
@@ -28,33 +27,64 @@ function sanitizeForYemot(text) {
     .trim();
 }
 
-function trimHistory(messages) {
-  if (messages.length <= MAX_HISTORY_MESSAGES + 1) return messages;
-  const systemMsg = messages[0];
-  const recentMsgs = messages.slice(-MAX_HISTORY_MESSAGES);
-  return [systemMsg, ...recentMsgs];
-}
+async function transcribeAudioWithGroq(audioFile) {
+  if (!GROQ_API_KEY) {
+    throw new Error('Missing GROQ_API_KEY');
+  }
 
-// ניקוי קבצי אודיו ישנים כדי לא למלא את הדיסק
-function cleanupOldAudioFiles() {
-  fs.readdir(audioDir, (err, files) => {
-    if (err) return console.error('Audio cleanup read error:', err);
-    const now = Date.now();
-    for (const file of files) {
-      const filePath = path.join(audioDir, file);
-      fs.stat(filePath, (statErr, stats) => {
-        if (statErr) return;
-        if (now - stats.mtimeMs > AUDIO_MAX_AGE_MS) {
-          fs.unlink(filePath, (unlinkErr) => {
-            if (unlinkErr) console.error('Failed to delete old audio:', file, unlinkErr);
-          });
-        }
-      });
-    }
+  const formData = new FormData();
+  const blob = new Blob([audioFile.buffer], {
+    type: audioFile.mimetype || 'audio/wav',
   });
+  formData.append('file', blob, audioFile.originalname || 'recording.wav');
+  formData.append('model', GROQ_STT_MODEL);
+  formData.append('language', 'he');
+
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${GROQ_API_KEY}`,
+    },
+    body: formData,
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Groq STT error: ${response.status} ${response.statusText} - ${errText}`);
+  }
+
+  const data = await response.json();
+  return (data.text || '').trim();
 }
 
-setInterval(cleanupOldAudioFiles, 5 * 60 * 1000);
+async function askGroqChat(messages) {
+  if (!GROQ_API_KEY) {
+    throw new Error('Missing GROQ_API_KEY');
+  }
+
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${GROQ_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: GROQ_CHAT_MODEL,
+      messages,
+      temperature: 0.7,
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Groq Chat error: ${response.status} ${response.statusText} - ${errText}`);
+  }
+
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content?.trim() || 'סליחה, לא הצלחתי להבין.';
+}
 
 async function textToSpeechFile(text, fileName) {
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}`, {
@@ -86,41 +116,12 @@ async function textToSpeechFile(text, fileName) {
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
 
-async function askGrok(messages) {
-  if (!XAI_API_KEY) {
-    throw new Error('Missing XAI_API_KEY');
-  }
-
-  const response = await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${XAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: GROK_MODEL,
-      messages,
-      temperature: 0.7,
-    }),
-    signal: AbortSignal.timeout(12000),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`xAI Grok error: ${response.status} ${response.statusText} - ${errText}`);
-  }
-
-  const data = await response.json();
-  return data.choices?.[0]?.message?.content?.trim() || 'סליחה, לא הצלחתי להבין.';
-}
-
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 
   const callId = req.query.ApiCallId || req.body.ApiCallId || 'default_call';
   const audioFile = req.files && req.files.length > 0 ? req.files[0] : null;
 
-  // שלב 1: תחילת שיחה
   if (!audioFile) {
     conversations.set(callId, [
       {
@@ -138,16 +139,28 @@ app.all('/yemot', upload.any(), async (req, res) => {
         );
         return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
       } catch (e) {
-        console.error('TTS Fallback:', e);
+        console.error('Welcome TTS Fallback:', e);
       }
     }
 
     return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=user_audio,no,record');
   }
 
-  // שלב 2: קבלת הקלטה ועיבוד ב-Grok
   try {
-    let history = conversations.get(callId) || [
+    console.log('Received audio file:', {
+      callId,
+      mimetype: audioFile.mimetype,
+      size: audioFile.size,
+    });
+
+    const transcript = await transcribeAudioWithGroq(audioFile);
+    console.log('Transcript:', transcript);
+
+    if (!transcript) {
+      return res.send('read=t-לא שמעתי בבירור נסו שוב לאחר הצליל=user_audio,no,record');
+    }
+
+    const history = conversations.get(callId) || [
       {
         role: 'system',
         content:
@@ -155,28 +168,10 @@ app.all('/yemot', upload.any(), async (req, res) => {
       },
     ];
 
-    // שים לב: אם ימות המשיח שולחת קובץ שמע ולא טקסט מתומלל, יש צורך בשירות STT (כגון Whisper / Deepgram / Google STT)
-    // כדי להמיר את audioFile.buffer לטקסט לפני השליחה ל-Grok.
-    const userTranscript =
-      req.body.transcription ||
-      req.query.transcription ||
-      `[התקבלה הקלטה קולית בשם ${audioFile.originalname || 'audio'} בגודל ${audioFile.size} בתים]`;
-
-    history.push({
-      role: 'user',
-      content: userTranscript,
-    });
-
-    history = trimHistory(history);
-
-    const aiReply = await askGrok(history);
-
-    history.push({
-      role: 'assistant',
-      content: aiReply,
-    });
-
-    conversations.set(callId, trimHistory(history));
+    history.push({ role: 'user', content: transcript });
+    const aiReply = await askGroqChat(history);
+    history.push({ role: 'assistant', content: aiReply });
+    conversations.set(callId, history);
 
     if (ELEVENLABS_API_KEY && PUBLIC_URL) {
       try {
@@ -184,14 +179,14 @@ app.all('/yemot', upload.any(), async (req, res) => {
         const audioUrl = await textToSpeechFile(aiReply, fileName);
         return res.send(`read=f-${audioUrl}=user_audio,no,record`);
       } catch (e) {
-        console.error('TTS Fallback:', e);
+        console.error('Reply TTS Fallback:', e);
       }
     }
 
     const cleanReply = sanitizeForYemot(aiReply);
     return res.send(`read=t-${cleanReply}=user_audio,no,record`);
   } catch (error) {
-    console.error('Error:', error);
+    console.error('Error in /yemot:', error);
     return res.send('id_list_message=t-אירעה שגיאה זמנית.&go_to_folder=hangup');
   }
 });
