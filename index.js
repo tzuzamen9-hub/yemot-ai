@@ -82,7 +82,6 @@ async function askGroqChat(userText) {
       ],
       max_tokens: 1500,
     })
-  });
 
   if (!response.ok) {
     const errText = await response.text();
