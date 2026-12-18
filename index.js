@@ -67,7 +67,7 @@ async function askGroqChat(userText) {
   const data = await response.json();
   const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   return reply ? reply.trim() : 'מצטער, לא הצלחתי לנסח תשובה.';
-}
+  
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
         messages: [
