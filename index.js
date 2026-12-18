@@ -36,13 +36,38 @@ async function transcribeWithGroq(audioUrl) {
 }
 
 // 2. קבלת תשובה חכמה מ-Groq
-async function askGroqChat(userQuestion) {
-  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
-  const response = await fetch(groqChatUrl, {
+async function askGroqChat(userText) {
+  if (!GEMINI_API_KEY) {
+    throw new Error('Missing GEMINI_API_KEY in Render environment variables');
+  }
+
+  const url = `https://googleapis.com{GEMINI_API_KEY}`;
+
+  const response = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-      'Content-Type': 'application/json'
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: 'אתה עוזר קולי חכם בטלפון. ענה בעברית ברורה, טבעית וקצרה (עד 3 משפטים), ללא סימני עיצוב כמו כוכביות או סולמיות.' }]
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: userText }]
+        }
+      ]
+    })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Gemini API error: ${response.status} - ${errText}`);
+  }
+
+  const data = await response.json();
+  const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  return reply ? reply.trim() : 'מצטער, לא הצלחתי לנסח תשובה.';
+}
     },
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
