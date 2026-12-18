@@ -35,42 +35,44 @@ async function transcribeWithGroq(audioUrl) {
   return data.text;
 }
 
-// 2. קבלת תשובה חכמה מ-Groq
+// 2. קבלת תשובה חכמה ומעודכנת מ-Gemini (כולל חיפוש חי בגוגל)
 async function askGroqChat(userText) {
-  if (!process.env.GROQ_API_KEY) {
-    throw new Error('Missing GROQ_API_KEY in Render environment variables');
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('Missing GEMINI_API_KEY in Render environment variables');
   }
 
-  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
-  const response = await fetch(groqChatUrl, {
+  const today = new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
+  const geminiUrl = `https://googleapis.com{apiKey}`;
+
+  const response = await fetch(geminiUrl, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      model: 'openai/gpt-oss-120b',
-      messages: [
-        {
-          role: 'system',
-          content: 'ענה בעברית ברורה, טבעית ותמציתית תוך משפט אחד או שניים. אל תשתמש בכוכביות, סולמיות או סימנים מיוחדים.'
-        },
+      systemInstruction: {
+        parts: [{
+          text: `אתה עוזר קולי חכם בטלפון. התאריך היום הוא ${today}. ענה בעברית ברורה, טבעית ותמציתית תוך משפט אחד או שניים. אל תשתמש בכוכביות, סולמיות או סימנים מיוחדים.`
+        }]
+      },
+      contents: [
         {
           role: 'user',
-          content: userText
+          parts: [{ text: userText }]
         }
       ],
-      max_tokens: 1500
+      tools: [{ googleSearch: {} }]
     })
   });
 
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
+    throw new Error(`Gemini API error: ${response.status} - ${errText}`);
   }
 
   const data = await response.json();
-  const reply = data?.choices?.[0]?.message?.content;
+  const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   return reply ? reply.trim() : 'מצטער, לא הצלחתי לנסח תשובה.';
 }
 
