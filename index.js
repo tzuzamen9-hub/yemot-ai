@@ -43,8 +43,7 @@ async function askGroqChat(userText) {
   }
 
   const today = new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
-  const geminiUrl = ['https:/', 'https://googleapis.com', 'v1beta', 'models', 'gemini-2.5-flash:generateContent'].join('/') + `?key=${apiKey}`;
-
+  const geminiUrl = 'https://googleapis.com' + GEMINI_API_KEY;
 
   const response = await fetch(geminiUrl, {
     method: 'POST',
