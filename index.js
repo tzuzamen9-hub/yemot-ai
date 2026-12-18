@@ -86,7 +86,6 @@ async function askGroqChat(userText) {
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
-  }
 
   const data = await response.json();
   return data.choices[0].message.content;
