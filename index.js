@@ -37,58 +37,41 @@ async function transcribeWithGroq(audioUrl) {
 
 // 2. קבלת תשובה חכמה מ-Groq
 async function askGroqChat(userText) {
-  if (!GEMINI_API_KEY) {
-    throw new Error('Missing GEMINI_API_KEY in Render environment variables');
+  if (!process.env.GROQ_API_KEY) {
+    throw new Error('Missing GROQ_API_KEY in Render environment variables');
   }
 
-  const url = `https://googleapis.comgemini-3.8-flash{GEMINI_API_KEY}`;
-
-  const response = await fetch(url, {
+  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
+  const response = await fetch(groqChatUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: 'אתה עוזר קולי חכם בטלפון. ענה בעברית ברורה, טבעית וקצרה (עד 3 משפטים), ללא סימני עיצוב כמו כוכביות או סולמיות.' }]
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userText }]
-        }
-      ]
-    })
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Gemini API error: ${response.status} - ${errText}`);
-  }
-
-  const data = await response.json();
-  const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  return reply ? reply.trim() : 'מצטער, לא הצלחתי לנסח תשובה.';
-  
+    headers: {
+      'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
-        messages: [
+      messages: [
         {
           role: 'system',
           content: 'ענה בעברית ברורה, טבעית ותמציתית תוך משפט אחד או שניים. אל תשתמש בכוכביות, סולמיות או סימנים מיוחדים.'
         },
         {
           role: 'user',
-          content: userQuestion
+          content: userText
         }
       ],
-      max_tokens: 1500,
+      max_tokens: 1500
     })
+  });
 
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
+  }
 
   const data = await response.json();
-  return data.choices[0].message.content;
+  const reply = data?.choices?.[0]?.message?.content;
+  return reply ? reply.trim() : 'מצטער, לא הצלחתי לנסח תשובה.';
 }
 
 // 3. יצירת קובץ שמע והעלאתו לימות המשיח
