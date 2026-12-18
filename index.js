@@ -41,7 +41,7 @@ async function askGroqChat(userText) {
     throw new Error('Missing GEMINI_API_KEY in Render environment variables');
   }
 
-  const url = `https://googleapis.com{GEMINI_API_KEY}`;
+  const url = `https://googleapis.comgemini-3.8-flash{GEMINI_API_KEY}`;
 
   const response = await fetch(url, {
     method: 'POST',
