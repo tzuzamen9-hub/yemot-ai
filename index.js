@@ -1,34 +1,4 @@
 
-
-דילוג לתוכן
-שימוש ב-Gmail עם קוראי מסך
-1 מתוך 541
-קוד לאי איי
-דואר נכנס
-
-צבי אנטליס <z0548420746@gmail.com‏>
-קבצים מצורפים
-יום ה׳, 17 בדצמ׳, 15:55 ‎(לפני 22 שעות)‎
-אני
-
-
- קובץ מצורף אחד
-  •  נסרק על ידי Gmail
-
-צבי אנטליס <z0548420746@gmail.com‏>
-קבצים מצורפים
-יום ה׳, 17 בדצמ׳, 16:23 ‎(לפני 22 שעות)‎
-אני
-
-
-
-‫בתאריך יום ה׳, 17 בדצמ׳ 2026 ב-15:55 מאת צבי אנטליס <‪z0548420746@gmail.com‬‏>:‬
-
-
- קובץ מצורף אחד
-  •  נסרק על ידי Gmail
-קוד.txt
-100%
 const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
@@ -233,4 +203,3 @@ app.all('/yemot', upload.any(), async (req, res) => {
 app.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });
-מציג את קוד.txt.
