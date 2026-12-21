@@ -100,10 +100,19 @@ async function textToSpeechFile(text, fileName) {
   await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
   const outputPath = path.join(audioDir, fileName);
-  await tts.toFile(outputPath, text);
+  const { audioStream } = tts.toStream(text);
+
+  await new Promise((resolve, reject) => {
+    const fileStream = fs.createWriteStream(outputPath);
+    audioStream.pipe(fileStream);
+    audioStream.on('error', reject);
+    fileStream.on('error', reject);
+    fileStream.on('finish', resolve);
+  });
 
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
+
 
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
