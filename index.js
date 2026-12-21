@@ -65,29 +65,51 @@ async function transcribeWithGroq(audioBuffer) {
 // 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Gemini
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 
-async function askGeminiChat(history) {
-  // המודל המומלץ לחינם (חזק ומהיר)
-  const model = 'gemini-helium'; // או 'gemini-helium' / 'gemini-4-hydrogen' 'gemini-3.5-flash-lite' הכי חלש ופנוי
+async function askGeminiChat(history, retries = 3) {
+  const model = 'gemini-3.8-flash'; // אפשר גם 'gemini-helium' או 'gemini-3.5-flash-lite'
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GEMINI_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: model,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          ...history
-        ],
-        temperature: 0.3,
-        max_tokens: 250
-      })
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${GEMINI_API_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: model,
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
+              ...history
+            ],
+            temperature: 0.3,
+            max_tokens: 250
+          })
+        }
+      );
+
+      if (response.status === 503 && attempt < retries) {
+        console.log(`Gemini 503 – מנסה שוב (${attempt}/${retries})...`);
+        await new Promise(r => setTimeout(r, 1500 * attempt)); // מחכה קצת יותר בכל ניסיון
+        continue;
+      }
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Gemini error: ${response.status} - ${errText}`);
+      }
+
+      const data = await response.json();
+      return (data.choices?.[0]?.message?.content || '').trim();
+
+    } catch (err) {
+      if (attempt === retries) throw err;
+      await new Promise(r => setTimeout(r, 1500 * attempt));
     }
-  );
+  }
+}
 
   if (!response.ok) {
     const errText = await response.text();
