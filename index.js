@@ -62,30 +62,36 @@ async function transcribeWithGroq(audioBuffer) {
   return (data.text || '').trim();
 }
 
-// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Groq
-async function askGroqChat(history) {
-  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
+// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Gemini
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 
-  const response = await fetch(groqChatUrl, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${GROQ_API_KEY}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model: 'openai/gpt-oss-120b',
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        ...history
-      ],
-      temperature: 0.3,
-      max_tokens: 250
-    })
-  });
+async function askGeminiChat(history) {
+  // המודל המומלץ לחינם (חזק ומהיר)
+  const model = 'gemini-3.8-flash'; // או 'gemini-helium' / 'gemini-4-hydrogen'
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${GEMINI_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          ...history
+        ],
+        temperature: 0.3,
+        max_tokens: 250
+      })
+    }
+  );
 
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
+    throw new Error(`Gemini error: ${response.status} - ${errText}`);
   }
 
   const data = await response.json();
@@ -174,7 +180,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     const history = conversations.get(callId) || [];
     history.push({ role: 'user', content: userText });
 
-    const aiReply = await askGroqChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
+    const aiReply = await askGeminiChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
     console.log('AI Reply (Groq):', aiReply);
 
     history.push({ role: 'assistant', content: aiReply });
