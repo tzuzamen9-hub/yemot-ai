@@ -141,7 +141,7 @@ app.all('/', async (req, res) => {
       `?token=${encodeURIComponent(yemotToken)}&path=${encodeURIComponent(filePath)}`;
 
     console.log('Clean path to download:', filePath);
-    console.log('Download URL (without token):', downloadUrl.replace(yemotToken, 'TOKEN_HIDDEN'));
+    console.log('Download URL (without token):', downloadUrl.replace(yemotToken, 'YEMOT_TOKEN'));
 
     const userText = await transcribeWithGroq(downloadUrl);
     console.log('User said:', userText);
