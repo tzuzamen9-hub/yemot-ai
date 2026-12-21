@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -11,10 +12,9 @@ app.use(express.json());
 const port = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL;
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
-const ELEVENLABS_API_KEY = (process.env.ELEVENLABS_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
-const VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
+const EDGE_VOICE = 'he-IL-HilaNeural'; // או 'he-IL-AvriNeural'
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
@@ -96,24 +96,12 @@ async function askGroqChat(history) {
 
 // 3. המרת תשובה לקול (אופציונלי עם ElevenLabs)
 async function textToSpeechFile(text, fileName) {
-  const elevenUrl = 'https://' + 'api.elevenlabs.io/v1/text-to-speech/' + VOICE_ID;
-  const response = await fetch(elevenUrl, {
-    method: 'POST',
-    headers: {
-      'xi-api-key': ELEVENLABS_API_KEY,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      text: text,
-      model_id: 'eleven_flash_v2_5',
-      voice_settings: { stability: 0.5, similarity_boost: 0.75 }
-    }),
-  });
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
-  if (!response.ok) throw new Error(`ElevenLabs error: ${response.statusText}`);
+  const outputPath = path.join(audioDir, fileName);
+  await tts.toFile(outputPath, text);
 
-  const buffer = Buffer.from(await response.arrayBuffer());
-  fs.writeFileSync(path.join(audioDir, fileName), buffer);
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
 
@@ -153,7 +141,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
   if (!audioBuffer) {
     conversations.set(callId, []);
 
-    if (ELEVENLABS_API_KEY && PUBLIC_URL) {
+   if (PUBLIC_URL) {
       try {
         const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל.', `welcome_${callId}.mp3`);
         return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
@@ -182,7 +170,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     history.push({ role: 'assistant', content: aiReply });
     conversations.set(callId, history);
 
-    if (ELEVENLABS_API_KEY && PUBLIC_URL) {
+    if (PUBLIC_URL) {
       try {
         const fileName = `reply_${callId}_${Date.now()}.mp3`;
         const audioUrl = await textToSpeechFile(aiReply, fileName);
