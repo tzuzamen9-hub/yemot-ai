@@ -117,7 +117,8 @@ app.all('/', async (req, res) => {
 
     // שלב א: הקלטת השאלה מהמאזין
     if (!what) {
-      return res.send('read=f-M0000=what,yes,record,3,15,3,no,no');
+      return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=what,yes,record,3,15,3,no,no');
+
     }
 
     // שלב ב: בניית קישור ההקלטה של ימות המשיח ותמלול
