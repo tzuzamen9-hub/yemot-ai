@@ -9,7 +9,9 @@ const PORT = process.env.PORT || 3000;
 // 1. תמלול ההקלטה של המאזין בעזרת Groq Whisper
 async function transcribeWithGroq(audioUrl) {
   const audioResponse = await fetch(audioUrl);
-  if (!audioResponse.ok) throw new Error(`Failed to download audio: ${audioResponse.status}`);
+  if (!audioResponse.ok) {
+    throw new Error(`Failed to download audio: ${audioResponse.status}`);
+  }
   const audioBuffer = await audioResponse.arrayBuffer();
 
   const formData = new FormData();
@@ -46,7 +48,7 @@ async function askGroqChat(userQuestion) {
     },
     body: JSON.stringify({
       model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-        messages: [
+      messages: [
         {
           role: 'system',
           content: 'ענה בעברית ברורה, טבעית ותמציתית תוך משפט אחד או שניים. אל תשתמש בכוכביות, סולמיות או סימנים מיוחדים.'
@@ -84,16 +86,15 @@ async function createAndUploadAudio(text, callId) {
   const { audioFilePath } = await tts.toFile(tempDir, cleanText);
 
   const mp3Buffer = fs.readFileSync(audioFilePath);
-  fs.unlinkSync(audioFilePath); // מחיקת הקובץ הזמני מהשרת
+  fs.unlinkSync(audioFilePath);
 
-  // שם קובץ ייחודי לפי מזהה השיחה כדי למנוע התנגשות בין מאזינים
   const safeFileName = `ai_${String(callId || Date.now()).replace(/[^a-zA-Z0-9]/g, '')}`;
   const yemotUploadUrl = ['https:/', 'www.call2all' + '.co.il', 'ym', 'api', 'UploadFile'].join('/');
 
   const form = new FormData();
   form.append('token', process.env.YEMOT_TOKEN);
   form.append('path', `ivr2:/3/${safeFileName}.wav`);
-  form.append('convertAudio', '1'); // מבקש מימות המשיח להמיר אוטומטית לפורמט טלפוניה צלול
+  form.append('convertAudio', '1');
   form.append('file', new Blob([mp3Buffer], { type: 'audio/mpeg' }), `${safeFileName}.mp3`);
 
   const uploadRes = await fetch(yemotUploadUrl, {
@@ -122,16 +123,15 @@ app.all('/', async (req, res) => {
 
     console.log('Raw what from Yemot:', what);
 
-    // סידור חכם של נתיב הקובץ בימות המשיח
+    // --- תיקון בניית הנתיב ---
     let filePath = String(what).trim();
+
     if (!filePath.startsWith('ivr2:')) {
+      // אם הנתיב לא מתחיל ב-/ נוסיף אותו
       if (!filePath.startsWith('/')) {
-        filePath = `/3/${filePath}`;
+        filePath = '/' + filePath;
       }
-      filePath = `ivr2:${filePath}`;
-    }
-    if (!filePath.endsWith('.wav') && !filePath.endsWith('.mp3')) {
-      filePath += '.wav';
+      filePath = 'ivr2:' + filePath;
     }
 
     console.log('Clean path to download:', filePath);
@@ -143,13 +143,11 @@ app.all('/', async (req, res) => {
     const userText = await transcribeWithGroq(downloadUrl);
     console.log('User said:', userText);
 
-    // שלב ג: קבלת תשובה ויצירת קובץ הקלטה בימות המשיח
     const aiReply = await askGroqChat(userText);
     console.log('AI reply:', aiReply);
 
     const yemotAudioPath = await createAndUploadAudio(aiReply, ApiCallId);
 
-    // השמעת הקובץ שהועלה וחזרה להקלטת שאלה נוספת
     return res.send(`id_list_message=f-${yemotAudioPath}&go_to_folder=/3`);
 
   } catch (error) {
