@@ -123,16 +123,14 @@ app.all('/', async (req, res) => {
 
     console.log('Raw what from Yemot:', what);
 
-    // --- תיקון בניית הנתיב ---
-    let filePath = String(what).trim();
+   // --- תיקון בניית הנתיב ---
+let filePath = String(what).trim();
 
-    if (!filePath.startsWith('ivr2:')) {
-      // אם הנתיב לא מתחיל ב-/ נוסיף אותו
-      if (!filePath.startsWith('/')) {
-        filePath = '/' + filePath;
-      }
-      filePath = 'ivr2:' + filePath;
-    }
+if (!filePath.startsWith('ivr2:')) {
+  // מנסים בלי סלאש אחרי ivr2:
+  filePath = 'ivr2:' + filePath;
+}
+    console.log('Download URL (without token):', downloadUrl.replace(yemotToken, 'TOKEN_HIDDEN'));
 
     console.log('Clean path to download:', filePath);
 
