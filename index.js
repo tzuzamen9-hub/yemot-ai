@@ -122,9 +122,10 @@ app.all('/', async (req, res) => {
     }
 
     // שלב ב: בניית קישור ההקלטה של ימות המשיח ותמלול
-    const yemotToken = process.env.YEMOT_TOKEN;
+    const yemotToken = (process.env.YEMOT_TOKEN || '').trim();
+    const cleanPath = String(what).startsWith('ivr2:') ? String(what) : `ivr2:${what}`;
     const downloadUrl = ['https:/', 'www.call2all' + '.co.il', 'ym', 'api', 'DownloadFile'].join('/') +
-      `?token=${encodeURIComponent(yemotToken)}&path=ivr2:${encodeURIComponent(what)}`;
+      `?token=${encodeURIComponent(yemotToken)}&path=${encodeURIComponent(cleanPath)}`;
 
     const userText = await transcribeWithGroq(downloadUrl);
     console.log('User said:', userText);
