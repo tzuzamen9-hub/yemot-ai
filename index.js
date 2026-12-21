@@ -123,20 +123,19 @@ app.all('/', async (req, res) => {
 
     console.log('Raw what from Yemot:', what);
 
-   // --- תיקון בניית הנתיב ---
-let filePath = String(what).trim();
+    // --- תיקון בניית הנתיב ---
+    let filePath = String(what).trim();
 
-if (!filePath.startsWith('ivr2:')) {
-  // מנסים בלי סלאש אחרי ivr2:
-  filePath = 'ivr2:' + filePath;
-}
-    console.log('Download URL (without token):', downloadUrl.replace(yemotToken, 'TOKEN_HIDDEN'));
-
-    console.log('Clean path to download:', filePath);
+    if (!filePath.startsWith('ivr2:')) {
+      filePath = 'ivr2:' + filePath;
+    }
 
     const yemotToken = (process.env.YEMOT_TOKEN || '').trim();
     const downloadUrl = ['https:/', 'www.call2all' + '.co.il', 'ym', 'api', 'DownloadFile'].join('/') +
       `?token=${encodeURIComponent(yemotToken)}&path=${encodeURIComponent(filePath)}`;
+
+    console.log('Clean path to download:', filePath);
+    console.log('Download URL (without token):', downloadUrl.replace(yemotToken, 'TOKEN_HIDDEN'));
 
     const userText = await transcribeWithGroq(downloadUrl);
     console.log('User said:', userText);
