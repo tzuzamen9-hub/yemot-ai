@@ -62,53 +62,35 @@ async function transcribeWithGroq(audioBuffer) {
   return (data.text || '').trim();
 }
 
-// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Gemini
-const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Groq
 
-async function askGeminiChat(history, retries = 3) {
-  const model = 'gemini-3.8-flash'; // אפשר גם 'gemini-helium' או 'gemini-3.5-flash-lite'
+async function askGroqChat(history) {
+  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
 
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${GEMINI_API_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            model: model,
-            messages: [
-              { role: 'system', content: SYSTEM_PROMPT },
-              ...history
-            ],
-            temperature: 0.3,
-            max_tokens: 250
-          })
-        }
-      );
+  const response = await fetch(groqChatUrl, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${GROQ_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: 'qwen/qwen3.8-27b',
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...history
+      ],
+      temperature: 0.3,
+      max_tokens: 250
+    })
+  });
 
-      if (response.status === 503 && attempt < retries) {
-        console.log(`Gemini 503 – מנסה שוב (${attempt}/${retries})...`);
-        await new Promise(r => setTimeout(r, 1500 * attempt)); // מחכה קצת יותר בכל ניסיון
-        continue;
-      }
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`Gemini error: ${response.status} - ${errText}`);
-      }
-
-      const data = await response.json();
-      return (data.choices?.[0]?.message?.content || '').trim();
-
-    } catch (err) {
-      if (attempt === retries) throw err;
-      await new Promise(r => setTimeout(r, 1500 * attempt));
-    }
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
   }
+
+  const data = await response.json();
+  return (data.choices?.[0]?.message?.content || '').trim();
 }
 
 
@@ -194,7 +176,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     const history = conversations.get(callId) || [];
     history.push({ role: 'user', content: userText });
 
-    const aiReply = await askGeminiChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
+    const aiReply = await askGroqChat(history) || 'סליחה, לא הצלחתי לענות על כך.';
     console.log('AI Reply (Groq):', aiReply);
 
     history.push({ role: 'assistant', content: aiReply });
