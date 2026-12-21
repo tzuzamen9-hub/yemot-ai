@@ -118,14 +118,27 @@ app.all('/', async (req, res) => {
     // שלב א: הקלטת השאלה מהמאזין
     if (!what) {
       return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=what,yes,record,3,15,3,no,no');
-
     }
 
-    // שלב ב: בניית קישור ההקלטה של ימות המשיח ותמלול
+    console.log('Raw what from Yemot:', what);
+
+    // סידור חכם של נתיב הקובץ בימות המשיח
+    let filePath = String(what).trim();
+    if (!filePath.startsWith('ivr2:')) {
+      if (!filePath.startsWith('/')) {
+        filePath = `/3/${filePath}`;
+      }
+      filePath = `ivr2:${filePath}`;
+    }
+    if (!filePath.endsWith('.wav') && !filePath.endsWith('.mp3')) {
+      filePath += '.wav';
+    }
+
+    console.log('Clean path to download:', filePath);
+
     const yemotToken = (process.env.YEMOT_TOKEN || '').trim();
-    const cleanPath = String(what).startsWith('ivr2:') ? String(what) : `ivr2:${what}`;
     const downloadUrl = ['https:/', 'www.call2all' + '.co.il', 'ym', 'api', 'DownloadFile'].join('/') +
-      `?token=${encodeURIComponent(yemotToken)}&path=${encodeURIComponent(cleanPath)}`;
+      `?token=${encodeURIComponent(yemotToken)}&path=${encodeURIComponent(filePath)}`;
 
     const userText = await transcribeWithGroq(downloadUrl);
     console.log('User said:', userText);
