@@ -118,7 +118,7 @@ app.all('/', async (req, res) => {
 
     // שלב א: הקלטת השאלה מהמאזין
     if (!what) {
-      return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=what,yes,record,30,3,1,no,no');
+    return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=what,yes,record,20,3,1,no,no');
     }
 
     console.log('Raw what from Yemot:', what);
