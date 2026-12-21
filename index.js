@@ -67,7 +67,7 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 
 async function askGeminiChat(history) {
   // המודל המומלץ לחינם (חזק ומהיר)
-  const model = 'gemini-3.5-flash-lite'; // או 'gemini-helium' / 'gemini-4-hydrogen'
+  const model = 'gemini-helium'; // או 'gemini-helium' / 'gemini-4-hydrogen' 'gemini-3.5-flash-lite' הכי חלש ופנוי
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
