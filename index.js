@@ -111,14 +111,6 @@ async function askGeminiChat(history, retries = 3) {
   }
 }
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Gemini error: ${response.status} - ${errText}`);
-  }
-
-  const data = await response.json();
-  return (data.choices?.[0]?.message?.content || '').trim();
-}
 
 // 3. המרת תשובה לקול (אופציונלי עם ElevenLabs)
 async function textToSpeechFile(text, fileName) {
