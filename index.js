@@ -126,9 +126,15 @@ app.all('/', async (req, res) => {
     // --- תיקון בניית הנתיב ---
     let filePath = String(what).trim();
 
-    if (!filePath.startsWith('ivr2:')) {
-      filePath = 'ivr2:' + filePath;
+    // מסירים קידומת ivr2: אם כבר קיימת
+    filePath = filePath.replace(/^ivr2:/i, '');
+
+    // מוודאים שיש / בהתחלה
+    if (!filePath.startsWith('/')) {
+      filePath = '/' + filePath;
     }
+
+    filePath = 'ivr2:' + filePath;
 
     const yemotToken = (process.env.YEMOT_TOKEN || '').trim();
     const downloadUrl = ['https:/', 'www.call2all' + '.co.il', 'ym', 'api', 'DownloadFile'].join('/') +
