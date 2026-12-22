@@ -96,7 +96,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   }
 
   const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-  const yemotPath = `ivr2:api_audio/${remoteFileName}`;
+  const yemotPath = `ivr2:3/${remoteFileName}`;
 
   const form = new FormData();
   const fileBuffer = fs.readFileSync(localFilePath);
@@ -119,16 +119,13 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     throw new Error('Yemot upload failed: ' + JSON.stringify(data));
   }
 
-  let playPath = data.path || `api_audio/${remoteFileName}`;
-  // data.path מגיע ככה: ivr/api_audio/xxx.mp3
-  playPath = playPath.replace(/^ivr\//, '');     // → api_audio/xxx.mp3
-  playPath = playPath.replace(/\.mp3$/i, '');    // → api_audio/xxx
+  let playPath = data.path || `3/${remoteFileName}`;
+  playPath = playPath.replace(/^ivr\//, '');   // לדוגמה: 3/welcome_xxx.mp3
+  playPath = playPath.replace(/\.mp3$/i, '');  // → 3/welcome_xxx
 
-  // ימות לרוב מצפה לנתיב שמתחיל ב-/
-  playPath = '/' + playPath;                    // → /api_audio/xxx
-
-  console.log('Yemot play path:', playPath);
-  return playPath;
+  // נתיב יחסי מתוך השלוחה – לפעמים מספיק רק שם הקובץ
+  // ננסה קודם עם מספר השלוחה
+  playPath = '/' + playPath;  // → /3/welcome_xxx
 
   console.log('Yemot play path:', playPath);
   return playPath;
