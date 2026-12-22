@@ -103,7 +103,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   const blob = new Blob([fileBuffer], { type: 'audio/mpeg' });
   form.append('token', token);
   form.append('path', yemotPath);
-  form.append('convertAudio', '0');
+  form.append('convertAudio', '1');
   form.append('file', blob, remoteFileName);
 
   const uploadUrl = 'https://www.call2all.co.il/ym/api/UploadFile';
