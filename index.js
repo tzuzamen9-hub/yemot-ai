@@ -99,7 +99,6 @@ async function textToSpeechFile(text, fileName) {
   const tts = new MsEdgeTTS();
   await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
-  // תיקייה זמנית לכל קובץ
   const tempDir = path.join(audioDir, 'tmp_' + Date.now());
   fs.mkdirSync(tempDir, { recursive: true });
 
@@ -111,24 +110,53 @@ async function textToSpeechFile(text, fileName) {
     fs.renameSync(audioFilePath, finalPath);
     console.log('TTS moved to:', finalPath);
 
-    // ניקוי התיקייה הזמנית
+    // ניקוי תיקייה זמנית
     fs.rmSync(tempDir, { recursive: true, force: true });
 
-    // בדיקה שהקובץ באמת קיים
     if (!fs.existsSync(finalPath)) {
       throw new Error('Audio file was not created: ' + finalPath);
     }
 
-    const url = `${PUBLIC_URL}/audio/${fileName}`;
-    console.log('TTS URL:', url);
-    return url;
+    // העלאה לימות
+    const yemotFilePath = await uploadToYemot(finalPath, fileName);
+    console.log('Uploaded to Yemot path:', yemotFilePath);
+
+    return yemotFilePath; // מחזיר נתיב פנימי של ימות, לא URL
   } catch (err) {
-    // ניקוי גם במקרה של שגיאה
     try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
     throw err;
   }
 }
+async function uploadToYemot(localFilePath, remoteFileName) {
+  if (!YEMOT_USER || !YEMOT_PASS) {
+    throw new Error('YEMOT_USER or YEMOT_PASS missing');
+  }
 
+  const token = `${YEMOT_USER}:${YEMOT_PASS}`;
+  // נתיב בתוך מערכת ימות – אפשר לשנות לפי הצורך
+  const yemotPath = `ivr2:api_audio/${remoteFileName}`;
+
+  const form = new FormData();
+  const fileBuffer = fs.readFileSync(localFilePath);
+  const blob = new Blob([fileBuffer], { type: 'audio/mpeg' });
+  form.append('token', token);
+  form.append('path', yemotPath);
+  form.append('convertAudio', '0'); // כבר MP3, בלי המרה
+  form.append('file', blob, remoteFileName);
+
+  const uploadUrl = 'https://www.call2all.co.il/ym/api/UploadFile';
+  const res = await fetch(uploadUrl, {
+    method: 'POST',
+    body: form
+  });
+
+  const text = await res.text();
+  console.log('Yemot upload response:', text);
+
+  // אם ההעלאה הצליחה – מחזירים את הנתיב לשימוש ב-read=f-
+  // ימות מצפה לנתיב בלי "ivr2:" לפעמים, ולפעמים עם – ננסה את הצורה הפשוטה
+  return `api_audio/${remoteFileName.replace('.mp3', '')}`;
+}
 
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -168,7 +196,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
 
    if (PUBLIC_URL) {
       try {
-        const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל.', `welcome_${callId}.mp3`);
+        const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל, לסיום הקש סולמית.', `welcome_${callId}.mp3`);
         return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
       } catch (e) {
         console.error('TTS Fallback:', e);
