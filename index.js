@@ -119,16 +119,12 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     throw new Error('Yemot upload failed: ' + JSON.stringify(data));
   }
 
-  let playPath = data.path || `3/${remoteFileName}`;
-  playPath = playPath.replace(/^ivr\//, '');   // לדוגמה: 3/welcome_xxx.mp3
-  playPath = playPath.replace(/\.mp3$/i, '');  // → 3/welcome_xxx
-
-  // נתיב יחסי מתוך השלוחה – לפעמים מספיק רק שם הקובץ
-  // ננסה קודם עם מספר השלוחה
-  playPath = '/' + playPath;  // → /3/welcome_xxx
+  // data.path = ivr/3/welcome_xxx.mp3
+  let playPath = remoteFileName.replace(/\.mp3$/i, '');  // רק: welcome_xxx
 
   console.log('Yemot play path:', playPath);
   return playPath;
+
 }
 
 async function textToSpeechFile(text, fileName) {
