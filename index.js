@@ -99,18 +99,34 @@ async function textToSpeechFile(text, fileName) {
   const tts = new MsEdgeTTS();
   await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
-  const { audioStream } = tts.toStream(text);
-  const outputPath = path.join(audioDir, fileName);
+  // תיקייה זמנית לכל קובץ
+  const tempDir = path.join(audioDir, 'tmp_' + Date.now());
+  fs.mkdirSync(tempDir, { recursive: true });
 
-  await new Promise((resolve, reject) => {
-    const writeStream = fs.createWriteStream(outputPath);
-    audioStream.pipe(writeStream);
-    writeStream.on('finish', resolve);
-    writeStream.on('error', reject);
-    audioStream.on('error', reject);
-  });
+  try {
+    const { audioFilePath } = await tts.toFile(tempDir, text);
+    console.log('TTS created:', audioFilePath);
 
-  return `${PUBLIC_URL}/audio/${fileName}`;
+    const finalPath = path.join(audioDir, fileName);
+    fs.renameSync(audioFilePath, finalPath);
+    console.log('TTS moved to:', finalPath);
+
+    // ניקוי התיקייה הזמנית
+    fs.rmSync(tempDir, { recursive: true, force: true });
+
+    // בדיקה שהקובץ באמת קיים
+    if (!fs.existsSync(finalPath)) {
+      throw new Error('Audio file was not created: ' + finalPath);
+    }
+
+    const url = `${PUBLIC_URL}/audio/${fileName}`;
+    console.log('TTS URL:', url);
+    return url;
+  } catch (err) {
+    // ניקוי גם במקרה של שגיאה
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
+    throw err;
+  }
 }
 
 
@@ -150,7 +166,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
   if (!audioBuffer) {
     conversations.set(callId, []);
 
-   if (false && PUBLIC_URL) {
+   if (PUBLIC_URL) {
       try {
         const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל.', `welcome_${callId}.mp3`);
         return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
@@ -179,7 +195,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     history.push({ role: 'assistant', content: aiReply });
     conversations.set(callId, history);
 
-    if (false && PUBLIC_URL) {
+    if (PUBLIC_URL) {
       try {
         const fileName = `reply_${callId}_${Date.now()}.mp3`;
         const audioUrl = await textToSpeechFile(aiReply, fileName);
