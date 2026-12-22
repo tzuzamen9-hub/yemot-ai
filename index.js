@@ -128,36 +128,46 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 }
 
 async function textToSpeechFile(text, fileName) {
-  const tts = new MsEdgeTTS();
-  await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const maxRetries = 3;
+  let lastError = null;
 
-  const tempDir = path.join(audioDir, 'tmp_' + Date.now());
-  fs.mkdirSync(tempDir, { recursive: true });
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const tempDir = path.join(audioDir, 'tmp_' + Date.now() + '_' + attempt);
+    fs.mkdirSync(tempDir, { recursive: true });
 
-  try {
-    const { audioFilePath } = await tts.toFile(tempDir, text);
-    console.log('TTS created:', audioFilePath);
-
-    const finalPath = path.join(audioDir, fileName);
-    fs.renameSync(audioFilePath, finalPath);
-    console.log('TTS moved to:', finalPath);
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
-
-    if (!fs.existsSync(finalPath)) {
-      throw new Error('Audio file was not created: ' + finalPath);
-    }
-
-    const yemotPlayPath = await uploadToYemot(finalPath, fileName);
-    console.log('Uploaded to Yemot path:', yemotPlayPath);
-
-    return yemotPlayPath;
-  } catch (err) {
     try {
+      const tts = new MsEdgeTTS();
+      await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+
+      const { audioFilePath } = await tts.toFile(tempDir, text);
+      console.log(`TTS created (attempt ${attempt}):`, audioFilePath);
+
+      const finalPath = path.join(audioDir, fileName);
+      fs.renameSync(audioFilePath, finalPath);
+      console.log('TTS moved to:', finalPath);
+
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch (_) {}
-    throw err;
+
+      if (!fs.existsSync(finalPath) || fs.statSync(finalPath).size < 1000) {
+        throw new Error('Audio file missing or too small');
+      }
+
+      const yemotPlayPath = await uploadToYemot(finalPath, fileName);
+      console.log('Uploaded to Yemot path:', yemotPlayPath);
+      return yemotPlayPath;
+
+    } catch (err) {
+      lastError = err;
+      console.error(`TTS attempt ${attempt} failed:`, err.message);
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
+
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, 500 * attempt)); // המתנה קצרה לפני ניסיון הבא
+      }
+    }
   }
+
+  throw lastError || new Error('TTS failed after retries');
 }
 
 app.all('/yemot', upload.any(), async (req, res) => {
