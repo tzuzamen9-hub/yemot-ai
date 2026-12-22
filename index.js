@@ -95,29 +95,6 @@ async function askGroqChat(history) {
 
 
 // 3. המרת תשובה לקול (אופציונלי עם ElevenLabs)
-async function textToSpeechFile(text, fileName) {
-  const tts = new MsEdgeTTS();
-  await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-
-  const tempDir = path.join(audioDir, 'tmp_' + Date.now());
-  fs.mkdirSync(tempDir, { recursive: true });
-
-  try {
-    const { audioFilePath } = await tts.toFile(tempDir, text);
-    console.log('TTS created:', audioFilePath);
-
-    const finalPath = path.join(audioDir, fileName);
-    fs.renameSync(audioFilePath, finalPath);
-    console.log('TTS moved to:', finalPath);
-
-    // ניקוי תיקייה זמנית
-    fs.rmSync(tempDir, { recursive: true, force: true });
-
-    if (!fs.existsSync(finalPath)) {
-      throw new Error('Audio file was not created: ' + finalPath);
-    }
-
-    // העלאה לימות
 async function uploadToYemot(localFilePath, remoteFileName) {
   if (!YEMOT_USER || !YEMOT_PASS) {
     throw new Error('YEMOT_USER or YEMOT_PASS missing');
@@ -147,50 +124,46 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     throw new Error('Yemot upload failed: ' + JSON.stringify(data));
   }
 
-  // משתמשים בנתיב שחזר מימות, בלי סיומת
-  // לדוגמה: ivr/api_audio/welcome_xxx.mp3 → api_audio/welcome_xxx
-  let path = data.path || `api_audio/${remoteFileName}`;
-  path = path.replace(/^ivr\//, '');       // מסיר ivr/
-  path = path.replace(/\.mp3$/i, '');      // מסיר .mp3
+  let playPath = data.path || `api_audio/${remoteFileName}`;
+  playPath = playPath.replace(/^ivr\//, '');
+  playPath = playPath.replace(/\.mp3$/i, '');
 
-  console.log('Yemot play path:', path);
-  return path;
-}
-  const text = await res.text();
-  console.log('Yemot upload response:', text);
-
-  // אם ההעלאה הצליחה – מחזירים את הנתיב לשימוש ב-read=f-
-  // ימות מצפה לנתיב בלי "ivr2:" לפעמים, ולפעמים עם – ננסה את הצורה הפשוטה
-  return `api_audio/${remoteFileName.replace('.mp3', '')}`;
+  console.log('Yemot play path:', playPath);
+  return playPath;
 }
 
-app.all('/yemot', upload.any(), async (req, res) => {
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+async function textToSpeechFile(text, fileName) {
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
-  const params = { ...req.query, ...req.body };
-  const callId = params.ApiCallId || 'default_call';
-  let audioBuffer = null;
+  const tempDir = path.join(audioDir, 'tmp_' + Date.now());
+  fs.mkdirSync(tempDir, { recursive: true });
 
-  if (req.files && req.files.length > 0) {
-    audioBuffer = req.files[0].buffer;
-  } else if (params.user_audio || params.what) {
-    const rawAudio = params.user_audio || params.what;
-    const filePath = Array.isArray(rawAudio) ? rawAudio[rawAudio.length - 1] : rawAudio;
+  try {
+    const { audioFilePath } = await tts.toFile(tempDir, text);
+    console.log('TTS created:', audioFilePath);
 
-    if (filePath && YEMOT_USER && YEMOT_PASS) {
-      try {
-        const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
-        const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-        const yemotBase = 'https://' + 'www.call2all.co.il/ym/api/DownloadFile';
-        const downloadUrl = `${yemotBase}?token=${encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
-        
-        const fileRes = await fetch(downloadUrl);
-        const contentType = fileRes.headers.get('content-type') || '';
+    const finalPath = path.join(audioDir, fileName);
+    fs.renameSync(audioFilePath, finalPath);
+    console.log('TTS moved to:', finalPath);
 
-        if (fileRes.ok && !contentType.includes('application/json') && !contentType.includes('text/html')) {
-          audioBuffer = Buffer.from(await fileRes.arrayBuffer());
-        }
-      } catch (err) {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+
+    if (!fs.existsSync(finalPath)) {
+      throw new Error('Audio file was not created: ' + finalPath);
+    }
+
+    const yemotPlayPath = await uploadToYemot(finalPath, fileName);
+    console.log('Uploaded to Yemot path:', yemotPlayPath);
+
+    return yemotPlayPath;
+  } catch (err) {
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch (_) {}
+    throw err;
+  }
+}
         console.error('Error downloading file from Yemot:', err);
       }
     }
