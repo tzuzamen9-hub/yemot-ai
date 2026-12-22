@@ -99,8 +99,16 @@ async function textToSpeechFile(text, fileName) {
   const tts = new MsEdgeTTS();
   await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
 
+  const { audioStream } = tts.toStream(text);
   const outputPath = path.join(audioDir, fileName);
-  await tts.toFile(outputPath, text);
+
+  await new Promise((resolve, reject) => {
+    const writeStream = fs.createWriteStream(outputPath);
+    audioStream.pipe(writeStream);
+    writeStream.on('finish', resolve);
+    writeStream.on('error', reject);
+    audioStream.on('error', reject);
+  });
 
   return `${PUBLIC_URL}/audio/${fileName}`;
 }
