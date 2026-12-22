@@ -150,7 +150,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
   if (!audioBuffer) {
     conversations.set(callId, []);
 
-   if (PUBLIC_URL) {
+   if (false && PUBLIC_URL) {
       try {
         const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל.', `welcome_${callId}.mp3`);
         return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
@@ -179,7 +179,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     history.push({ role: 'assistant', content: aiReply });
     conversations.set(callId, history);
 
-    if (PUBLIC_URL) {
+    if (false && PUBLIC_URL) {
       try {
         const fileName = `reply_${callId}_${Date.now()}.mp3`;
         const audioUrl = await textToSpeechFile(aiReply, fileName);
