@@ -118,22 +118,12 @@ async function textToSpeechFile(text, fileName) {
     }
 
     // העלאה לימות
-    const yemotFilePath = await uploadToYemot(finalPath, fileName);
-    console.log('Uploaded to Yemot path:', yemotFilePath);
-
-    return yemotFilePath; // מחזיר נתיב פנימי של ימות, לא URL
-  } catch (err) {
-    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
-    throw err;
-  }
-}
 async function uploadToYemot(localFilePath, remoteFileName) {
   if (!YEMOT_USER || !YEMOT_PASS) {
     throw new Error('YEMOT_USER or YEMOT_PASS missing');
   }
 
   const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-  // נתיב בתוך מערכת ימות – אפשר לשנות לפי הצורך
   const yemotPath = `ivr2:api_audio/${remoteFileName}`;
 
   const form = new FormData();
@@ -141,7 +131,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   const blob = new Blob([fileBuffer], { type: 'audio/mpeg' });
   form.append('token', token);
   form.append('path', yemotPath);
-  form.append('convertAudio', '0'); // כבר MP3, בלי המרה
+  form.append('convertAudio', '0');
   form.append('file', blob, remoteFileName);
 
   const uploadUrl = 'https://www.call2all.co.il/ym/api/UploadFile';
@@ -150,6 +140,22 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     body: form
   });
 
+  const data = await res.json();
+  console.log('Yemot upload response:', JSON.stringify(data));
+
+  if (data.responseStatus !== 'OK' && !data.success) {
+    throw new Error('Yemot upload failed: ' + JSON.stringify(data));
+  }
+
+  // משתמשים בנתיב שחזר מימות, בלי סיומת
+  // לדוגמה: ivr/api_audio/welcome_xxx.mp3 → api_audio/welcome_xxx
+  let path = data.path || `api_audio/${remoteFileName}`;
+  path = path.replace(/^ivr\//, '');       // מסיר ivr/
+  path = path.replace(/\.mp3$/i, '');      // מסיר .mp3
+
+  console.log('Yemot play path:', path);
+  return path;
+}
   const text = await res.text();
   console.log('Yemot upload response:', text);
 
