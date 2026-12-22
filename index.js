@@ -120,8 +120,15 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   }
 
   let playPath = data.path || `api_audio/${remoteFileName}`;
-  playPath = playPath.replace(/^ivr\//, '');
-  playPath = playPath.replace(/\.mp3$/i, '');
+  // data.path מגיע ככה: ivr/api_audio/xxx.mp3
+  playPath = playPath.replace(/^ivr\//, '');     // → api_audio/xxx.mp3
+  playPath = playPath.replace(/\.mp3$/i, '');    // → api_audio/xxx
+
+  // ימות לרוב מצפה לנתיב שמתחיל ב-/
+  playPath = '/' + playPath;                    // → /api_audio/xxx
+
+  console.log('Yemot play path:', playPath);
+  return playPath;
 
   console.log('Yemot play path:', playPath);
   return playPath;
