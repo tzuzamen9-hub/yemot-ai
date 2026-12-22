@@ -22,6 +22,28 @@ fs.mkdirSync(audioDir, { recursive: true });
 app.use('/audio', express.static(audioDir));
 
 const conversations = new Map();
+// שומר את שמות הקבצים של כל שיחה
+// מבנה: callId → [ 'welcome_xxx.mp3', 'reply_xxx.mp3', ... ]
+const callFiles = new Map();
+
+// פונקציה למחיקת קובץ מימות המשיח
+async function deleteFromYemot(remoteFileName) {
+  if (!YEMOT_USER || !YEMOT_PASS) return;
+
+  try {
+    const token = `${YEMOT_USER}:${YEMOT_PASS}`;
+    const what = `ivr2:3/${remoteFileName}`;   // אותו נתיב כמו בהעלאה
+
+    const url = `https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(token)}&action=delete&what=${encodeURIComponent(what)}`;
+
+    const res = await fetch(url);
+    const data = await res.json();
+
+    console.log('Yemot delete:', remoteFileName, '→', JSON.stringify(data));
+  } catch (err) {
+    console.error('Error deleting from Yemot:', remoteFileName, err.message);
+  }
+}
 
 const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ומדויק בעברית.
 ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, נקודות, סוגריים או רשימות.
@@ -61,7 +83,7 @@ async function transcribeWithGroq(audioBuffer) {
   const data = await response.json();
   return (data.text || '').trim();
 }
-
+// תוכנת הבינה מלאכותית
 async function askGroqChat(history) {
   const groqChatUrl = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -129,7 +151,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 
 }
 // שליחת התשובה לדיבור
-async function textToSpeechFile(text, fileName) {
+async function textToSpeechFile(text, fileName, callId) {   // ← הוספנו callId
   const maxRetries = 3;
   let lastError = null;
 
@@ -156,6 +178,17 @@ async function textToSpeechFile(text, fileName) {
 
       const yemotPlayPath = await uploadToYemot(finalPath, fileName);
       console.log('Uploaded to Yemot path:', yemotPlayPath);
+
+      // ===== תוספת חדשה: שמירת שם הקובץ לרשימת השיחה =====
+      if (callId) {
+        if (!callFiles.has(callId)) {
+          callFiles.set(callId, []);
+        }
+        callFiles.get(callId).push(fileName);
+        console.log('File saved for call:', callId, '→', fileName);
+      }
+      // ====================================================
+
       return yemotPlayPath;
 
     } catch (err) {
@@ -164,7 +197,7 @@ async function textToSpeechFile(text, fileName) {
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
 
       if (attempt < maxRetries) {
-        await new Promise(r => setTimeout(r, 500 * attempt)); // המתנה קצרה לפני ניסיון הבא
+        await new Promise(r => setTimeout(r, 500 * attempt));
       }
     }
   }
@@ -177,6 +210,24 @@ app.all('/yemot', upload.any(), async (req, res) => {
 
   const params = { ...req.query, ...req.body };
   const callId = params.ApiCallId || 'default_call';
+  // טיפול בסיום שיחה (המתקשר ניתק)
+  if (params.hangup === 'yes' || params.Hangup === 'yes') {
+    console.log('=== Call ended ===', callId);
+
+    const files = callFiles.get(callId) || [];
+    console.log('Files to delete:', files);
+
+    // מוחק את כל הקבצים של השיחה מימות
+    for (const fileName of files) {
+      await deleteFromYemot(fileName);
+    }
+
+    // ניקוי מהזיכרון
+    callFiles.delete(callId);
+    conversations.delete(callId);
+
+    return res.send('');
+  }
   let audioBuffer = null;
 
   if (req.files && req.files.length > 0) {
@@ -211,8 +262,9 @@ app.all('/yemot', upload.any(), async (req, res) => {
     if (PUBLIC_URL) {
       try {
         const welcomePath = await textToSpeechFile(
-          'שלום, במה אוכל לעזור? דברו לאחר הצליל,.',
+          'שלום, במה אוכל לעזור? דברו לאחר הצליל, ולסיום סולמית,.',
           `welcome_${callId}.mp3`
+          callId
         );
         return res.send(`read=f-${welcomePath}=user_audio,no,record`);
       } catch (e) {
@@ -243,7 +295,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
     if (PUBLIC_URL) {
       try {
         const fileName = `reply_${callId}_${Date.now()}.mp3`;
-        const audioPath = await textToSpeechFile(aiReply, fileName);
+        const audioPath = await textToSpeechFile(aiReply, fileName, callId)
         return res.send(`read=f-${audioPath}=user_audio,no,record`);
       } catch (e) {
         console.error('TTS Fallback:', e);
