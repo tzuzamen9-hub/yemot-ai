@@ -14,7 +14,8 @@ const PUBLIC_URL = process.env.PUBLIC_URL;
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
-const EDGE_VOICE = 'he-IL-HilaNeural';
+// הקול של התשובה
+const EDGE_VOICE = 'he-IL-AvriNeural'; // לקול של אשה שנה ל 'HilaNeural'
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
@@ -71,6 +72,7 @@ async function askGroqChat(history) {
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
+      // מודל הבינה מלאכותית שעונה
       model: 'qwen/qwen3.8-27b',
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -89,7 +91,7 @@ async function askGroqChat(history) {
   const data = await response.json();
   return (data.choices?.[0]?.message?.content || '').trim();
 }
-
+// העלאת התשובה לימות המשיח
 async function uploadToYemot(localFilePath, remoteFileName) {
   if (!YEMOT_USER || !YEMOT_PASS) {
     throw new Error('YEMOT_USER or YEMOT_PASS missing');
@@ -126,7 +128,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   return playPath;
 
 }
-
+// שליחת התשובה לדיבור
 async function textToSpeechFile(text, fileName) {
   const maxRetries = 3;
   let lastError = null;
