@@ -14,7 +14,7 @@ const PUBLIC_URL = process.env.PUBLIC_URL;
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
-const EDGE_VOICE = 'he-IL-HilaNeural'; // או 'he-IL-AvriNeural'
+const EDGE_VOICE = 'he-IL-HilaNeural';
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
@@ -34,15 +34,14 @@ function sanitizeForYemot(text) {
     .trim();
 }
 
-// 1. תמלול ההקלטה בעברית באמצעות Whisper Large V3 של Groq
 async function transcribeWithGroq(audioBuffer) {
-  const groqAudioUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'audio', 'transcriptions'].join('/');
-  
+  const groqAudioUrl = 'https://api.groq.com/openai/v1/audio/transcriptions';
+
   const formData = new FormData();
   const blob = new Blob([audioBuffer], { type: 'audio/wav' });
   formData.append('file', blob, 'audio.wav');
   formData.append('model', 'whisper-large-v3');
-  formData.append('language', 'he'); // מיקוד מדויק בשפה העברית
+  formData.append('language', 'he');
   formData.append('prompt', 'שיחת טלפון בעברית. שאלות ובקשות של משתמש.');
 
   const response = await fetch(groqAudioUrl, {
@@ -62,10 +61,8 @@ async function transcribeWithGroq(audioBuffer) {
   return (data.text || '').trim();
 }
 
-// 2. קבלת תשובה חכמה בעברית באמצעות מודל השפה של Groq
-
 async function askGroqChat(history) {
-  const groqChatUrl = ['https:/', 'api' + '.groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
+  const groqChatUrl = 'https://api.groq.com/openai/v1/chat/completions';
 
   const response = await fetch(groqChatUrl, {
     method: 'POST',
@@ -93,8 +90,6 @@ async function askGroqChat(history) {
   return (data.choices?.[0]?.message?.content || '').trim();
 }
 
-
-// 3. המרת תשובה לקול (אופציונלי עם ElevenLabs)
 async function uploadToYemot(localFilePath, remoteFileName) {
   if (!YEMOT_USER || !YEMOT_PASS) {
     throw new Error('YEMOT_USER or YEMOT_PASS missing');
@@ -164,6 +159,34 @@ async function textToSpeechFile(text, fileName) {
     throw err;
   }
 }
+
+app.all('/yemot', upload.any(), async (req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+
+  const params = { ...req.query, ...req.body };
+  const callId = params.ApiCallId || 'default_call';
+  let audioBuffer = null;
+
+  if (req.files && req.files.length > 0) {
+    audioBuffer = req.files[0].buffer;
+  } else if (params.user_audio || params.what) {
+    const rawAudio = params.user_audio || params.what;
+    const filePath = Array.isArray(rawAudio) ? rawAudio[rawAudio.length - 1] : rawAudio;
+
+    if (filePath && YEMOT_USER && YEMOT_PASS) {
+      try {
+        const yemotPath = filePath.startsWith('ivr2:') ? filePath : `ivr2:${filePath}`;
+        const token = `${YEMOT_USER}:${YEMOT_PASS}`;
+        const yemotBase = 'https://www.call2all.co.il/ym/api/DownloadFile';
+        const downloadUrl = `${yemotBase}?token=${encodeURIComponent(token)}&path=${encodeURIComponent(yemotPath)}`;
+
+        const fileRes = await fetch(downloadUrl);
+        const contentType = fileRes.headers.get('content-type') || '';
+
+        if (fileRes.ok && !contentType.includes('application/json') && !contentType.includes('text/html')) {
+          audioBuffer = Buffer.from(await fileRes.arrayBuffer());
+        }
+      } catch (err) {
         console.error('Error downloading file from Yemot:', err);
       }
     }
@@ -173,10 +196,13 @@ async function textToSpeechFile(text, fileName) {
   if (!audioBuffer) {
     conversations.set(callId, []);
 
-   if (PUBLIC_URL) {
+    if (PUBLIC_URL) {
       try {
-        const welcomeUrl = await textToSpeechFile('שלום, במה אוכל לעזור? דברו לאחר הצליל, לסיום הקש סולמית.', `welcome_${callId}.mp3`);
-        return res.send(`read=f-${welcomeUrl}=user_audio,no,record`);
+        const welcomePath = await textToSpeechFile(
+          'שלום, במה אוכל לעזור? דברו לאחר הצליל.',
+          `welcome_${callId}.mp3`
+        );
+        return res.send(`read=f-${welcomePath}=user_audio,no,record`);
       } catch (e) {
         console.error('TTS Fallback:', e);
       }
@@ -205,8 +231,8 @@ async function textToSpeechFile(text, fileName) {
     if (PUBLIC_URL) {
       try {
         const fileName = `reply_${callId}_${Date.now()}.mp3`;
-        const audioUrl = await textToSpeechFile(aiReply, fileName);
-        return res.send(`read=f-${audioUrl}=user_audio,no,record`);
+        const audioPath = await textToSpeechFile(aiReply, fileName);
+        return res.send(`read=f-${audioPath}=user_audio,no,record`);
       } catch (e) {
         console.error('TTS Fallback:', e);
       }
