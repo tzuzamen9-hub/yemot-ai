@@ -264,7 +264,6 @@ app.all('/yemot', upload.any(), async (req, res) => {
         const welcomePath = await textToSpeechFile(
           'שלום, במה אוכל לעזור? דברו לאחר הצליל, ולסיום סולמית,.',
           `welcome_${callId}.mp3`
-          callId
         );
         return res.send(`read=f-${welcomePath}=user_audio,no,record`);
       } catch (e) {
