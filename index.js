@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -12,18 +12,18 @@ app.use(express.json());
 const port = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL;
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
-// הקול של התשובה
-const EDGE_VOICE = 'he-IL-AvriNeural'; // לקול של אשה שנה ל 'HilaNeural'
+
+const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+const GEMINI_VOICE = 'Aoede'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
 app.use('/audio', express.static(audioDir));
 
 const conversations = new Map();
-// שומר את שמות הקבצים של כל שיחה
-// מבנה: callId → [ 'welcome_xxx.mp3', 'reply_xxx.mp3', ... ]
 const callFiles = new Map();
 
 // פונקציה למחיקת קובץ מימות המשיח
@@ -32,7 +32,7 @@ async function deleteFromYemot(remoteFileName) {
 
   try {
     const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-    const what = `ivr2:3/${remoteFileName}`;   // אותו נתיב כמו בהעלאה
+    const what = `ivr2:3/${remoteFileName}`;
 
     const url = `https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(token)}&action=delete&what=${encodeURIComponent(what)}`;
 
@@ -83,6 +83,7 @@ async function transcribeWithGroq(audioBuffer) {
   const data = await response.json();
   return (data.text || '').trim();
 }
+
 // תוכנת הבינה מלאכותית
 async function askGroqChat(history) {
   const groqChatUrl = 'https://api.groq.com/openai/v1/chat/completions';
@@ -94,7 +95,6 @@ async function askGroqChat(history) {
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      // מודל הבינה מלאכותית שעונה
       model: 'openai/gpt-oss-120b',
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -113,6 +113,7 @@ async function askGroqChat(history) {
   const data = await response.json();
   return (data.choices?.[0]?.message?.content || '').trim();
 }
+
 // העלאת התשובה לימות המשיח
 async function uploadToYemot(localFilePath, remoteFileName) {
   if (!YEMOT_USER || !YEMOT_PASS) {
@@ -124,7 +125,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 
   const form = new FormData();
   const fileBuffer = fs.readFileSync(localFilePath);
-  const blob = new Blob([fileBuffer], { type: 'audio/mpeg' });
+  const blob = new Blob([fileBuffer], { type: 'audio/wav' });
   form.append('token', token);
   form.append('path', yemotPath);
   form.append('convertAudio', '1');
@@ -143,11 +144,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     throw new Error('Yemot upload failed: ' + JSON.stringify(data));
   }
 
-  // נתיב להשמעה (בלי סיומת)
-  const playPath = remoteFileName.replace(/\.mp3$/i, '');
-
-  // נתיב אמיתי למחיקה (מה שחוזר מימות)
-  // לדוגמה: ivr/3/reply_xxx.wav
+  const playPath = remoteFileName.replace(/\.(mp3|wav)$/i, '');
   const deletePath = data.path || `ivr/3/${playPath}`;
 
   console.log('Yemot play path:', playPath);
@@ -155,13 +152,6 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 
   return { playPath, deletePath };
 }
-
-// שליחת התשובה לדיבור
-async function textToSpeechFile(text, fileName, callId) {   // ← הוספנו callId
-  const { GoogleGenAI } = require('@google/genai'); // או import אם אתה ב-ESM
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-const GEMINI_VOICE = 'Aoede'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'
 
 // פונקציית עזר שהופכת PCM גולמי של Gemini לקובץ WAV תקני
 function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitDepth = 16) {
@@ -174,8 +164,8 @@ function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitDepth = 16)
   header.writeUInt32LE(36 + dataSize, 4);
   header.write('WAVE', 8);
   header.write('fmt ', 12);
-  header.writeUInt32LE(16, 16); // Subchunk1Size (PCM)
-  header.writeUInt16LE(1, 20);  // AudioFormat (1 = PCM)
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
   header.writeUInt16LE(numChannels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(byteRate, 28);
@@ -187,12 +177,11 @@ function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitDepth = 16)
   return Buffer.concat([header, pcmBuffer]);
 }
 
+// שליחת התשובה לדיבור עם Gemini
 async function textToSpeechFile(text, fileName, callId) {
   const maxRetries = 3;
   let lastError = null;
-
-  // מוודא שהסיומת היא .wav כי Gemini מחזיר PCM/WAV
-  const wavFileName = fileName.replace(/\.mp3$/i, '.wav');
+  const wavFileName = fileName.replace(/\.(mp3|wav)$/i, '.wav');
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     const finalPath = path.join(audioDir, wavFileName);
@@ -233,6 +222,8 @@ async function textToSpeechFile(text, fileName, callId) {
       const { playPath, deletePath } = await uploadToYemot(finalPath, wavFileName);
       console.log('Uploaded to Yemot path:', playPath);
 
+      try { fs.unlinkSync(finalPath); } catch (_) {}
+
       if (callId) {
         if (!callFiles.has(callId)) {
           callFiles.set(callId, []);
@@ -256,30 +247,28 @@ async function textToSpeechFile(text, fileName, callId) {
   throw lastError || new Error('TTS failed after retries');
 }
 
-
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 
   const params = { ...req.query, ...req.body };
   const callId = params.ApiCallId || 'default_call';
-  // טיפול בסיום שיחה (המתקשר ניתק)
+
   if (params.hangup === 'yes' || params.Hangup === 'yes') {
     console.log('=== Call ended ===', callId);
 
     const files = callFiles.get(callId) || [];
     console.log('Files to delete:', files);
 
-    // מוחק את כל הקבצים של השיחה מימות
     for (const fileName of files) {
       await deleteFromYemot(fileName);
     }
 
-    // ניקוי מהזיכרון
     callFiles.delete(callId);
     conversations.delete(callId);
 
     return res.send('');
   }
+
   let audioBuffer = null;
 
   if (req.files && req.files.length > 0) {
@@ -315,7 +304,8 @@ app.all('/yemot', upload.any(), async (req, res) => {
       try {
         const welcomePath = await textToSpeechFile(
           'שלום, במה אוכל לעזור? דברו לאחר הצליל, ולסיום סולמית,.',
-          `welcome_${callId}.mp3`
+          `welcome_${callId}.wav`,
+          callId
         );
         return res.send(`read=f-${welcomePath}=user_audio,no,record`);
       } catch (e) {
@@ -345,8 +335,8 @@ app.all('/yemot', upload.any(), async (req, res) => {
 
     if (PUBLIC_URL) {
       try {
-        const fileName = `reply_${callId}_${Date.now()}.mp3`;
-        const audioPath = await textToSpeechFile(aiReply, fileName, callId)
+        const fileName = `reply_${callId}_${Date.now()}.wav`;
+        const audioPath = await textToSpeechFile(aiReply, fileName, callId);
         return res.send(`read=f-${audioPath}=user_audio,no,record`);
       } catch (e) {
         console.error('TTS Fallback:', e);
