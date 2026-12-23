@@ -148,7 +148,7 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 
   // נתיב אמיתי למחיקה (מה שחוזר מימות)
   // לדוגמה: ivr/3/reply_xxx.wav
-  const deletePath = data.path || `ivr/3/${playPath}.wav`;
+  const deletePath = data.path || `ivr/3/${playPath}`;
 
   console.log('Yemot play path:', playPath);
   console.log('Yemot delete path:', deletePath);
@@ -158,47 +158,94 @@ async function uploadToYemot(localFilePath, remoteFileName) {
 
 // שליחת התשובה לדיבור
 async function textToSpeechFile(text, fileName, callId) {   // ← הוספנו callId
+  const { GoogleGenAI } = require('@google/genai'); // או import אם אתה ב-ESM
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+const GEMINI_VOICE = 'Aoede'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'
+
+// פונקציית עזר שהופכת PCM גולמי של Gemini לקובץ WAV תקני
+function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitDepth = 16) {
+  const byteRate = sampleRate * numChannels * (bitDepth / 8);
+  const blockAlign = numChannels * (bitDepth / 8);
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16); // Subchunk1Size (PCM)
+  header.writeUInt16LE(1, 20);  // AudioFormat (1 = PCM)
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitDepth, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function textToSpeechFile(text, fileName, callId) {
   const maxRetries = 3;
   let lastError = null;
 
+  // מוודא שהסיומת היא .wav כי Gemini מחזיר PCM/WAV
+  const wavFileName = fileName.replace(/\.mp3$/i, '.wav');
+
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    const tempDir = path.join(audioDir, 'tmp_' + Date.now() + '_' + attempt);
-    fs.mkdirSync(tempDir, { recursive: true });
+    const finalPath = path.join(audioDir, wavFileName);
 
     try {
-      const tts = new MsEdgeTTS();
-      await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-preview-tts',
+        contents: [
+          {
+            parts: [{ text: `הקרא בקול את הטקסט הבא בדיוק כפי שהוא, בעברית, ללא תוספות:\n${text}` }],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: GEMINI_VOICE },
+            },
+          },
+        },
+      });
 
-      const { audioFilePath } = await tts.toFile(tempDir, text);
-      console.log(`TTS created (attempt ${attempt}):`, audioFilePath);
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        throw new Error('No audio data returned from Gemini');
+      }
 
-      const finalPath = path.join(audioDir, fileName);
-      fs.renameSync(audioFilePath, finalPath);
-      console.log('TTS moved to:', finalPath);
+      const pcmBuffer = Buffer.from(base64Audio, 'base64');
+      const wavBuffer = pcmToWav(pcmBuffer, 24000, 1, 16);
 
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      fs.writeFileSync(finalPath, wavBuffer);
+      console.log(`TTS created (attempt ${attempt}):`, finalPath);
 
       if (!fs.existsSync(finalPath) || fs.statSync(finalPath).size < 1000) {
         throw new Error('Audio file missing or too small');
       }
 
-      const { playPath, deletePath } = await uploadToYemot(finalPath, fileName);
-console.log('Uploaded to Yemot path:', playPath);
+      const { playPath, deletePath } = await uploadToYemot(finalPath, wavFileName);
+      console.log('Uploaded to Yemot path:', playPath);
 
-if (callId) {
-  if (!callFiles.has(callId)) {
-    callFiles.set(callId, []);
-  }
-  // שומרים את הנתיב האמיתי למחיקה (לא את שם קובץ ה-mp3)
-  callFiles.get(callId).push(deletePath);
-  console.log('File saved for call:', callId, '→', deletePath);
-}
+      if (callId) {
+        if (!callFiles.has(callId)) {
+          callFiles.set(callId, []);
+        }
+        callFiles.get(callId).push(deletePath);
+        console.log('File saved for call:', callId, '→', deletePath);
+      }
 
-return playPath;
+      return playPath;
     } catch (err) {
       lastError = err;
       console.error(`TTS attempt ${attempt} failed:`, err.message);
-      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
+      try { if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath); } catch (_) {}
 
       if (attempt < maxRetries) {
         await new Promise(r => setTimeout(r, 500 * attempt));
@@ -208,6 +255,7 @@ return playPath;
 
   throw lastError || new Error('TTS failed after retries');
 }
+
 
 app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
