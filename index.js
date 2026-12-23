@@ -100,6 +100,10 @@ async function askGroqChat(history) {
         { role: 'system', content: SYSTEM_PROMPT },
         ...history
       ],
+      tools: [
+        { type: 'browser_search' }
+      ],
+      reasoning_effort: 'low',
       temperature: 0.3,
       max_tokens: 2048
     })
