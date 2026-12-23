@@ -156,13 +156,6 @@ async function uploadToYemot(localFilePath, remoteFileName) {
   return { playPath, deletePath };
 }
 
-  // data.path = ivr/3/welcome_xxx.mp3
-  let playPath = remoteFileName.replace(/\.mp3$/i, '');  // רק: welcome_xxx
-
-  console.log('Yemot play path:', playPath);
-  return playPath;
-
-}
 // שליחת התשובה לדיבור
 async function textToSpeechFile(text, fileName, callId) {   // ← הוספנו callId
   const maxRetries = 3;
