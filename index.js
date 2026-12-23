@@ -17,7 +17,7 @@ const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
 
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-const GEMINI_VOICE = 'Puck'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr', 'Aoede'
+const GEMINI_VOICE = 'Charon'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr', 'Aoede'
 
 const audioDir = path.join(__dirname, 'public', 'audio');
 fs.mkdirSync(audioDir, { recursive: true });
