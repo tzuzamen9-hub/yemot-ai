@@ -46,7 +46,7 @@ async function deleteFromYemot(remoteFileName) {
 }
 
 const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ומדויק בעברית.
-ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, נקודות, סוגריים או רשימות.
+ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, ראשי תיבות, נקודות, סוגריים או רשימות.
 אם השאלה לא ברורה, בקש בנימוס לחזור עליה.`;
 
 function sanitizeForYemot(text) {
@@ -95,7 +95,7 @@ async function askGroqChat(history) {
     },
     body: JSON.stringify({
       // מודל הבינה מלאכותית שעונה
-      model: 'qwen/qwen3.8-27b',
+      model: 'openai/gpt-oss-120b',
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         ...history
