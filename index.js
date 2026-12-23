@@ -101,7 +101,7 @@ async function askGroqChat(history) {
         ...history
       ],
       temperature: 0.3,
-      max_tokens: 250
+      max_tokens: 2048
     })
   });
 
