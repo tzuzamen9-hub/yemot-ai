@@ -143,6 +143,19 @@ async function uploadToYemot(localFilePath, remoteFileName) {
     throw new Error('Yemot upload failed: ' + JSON.stringify(data));
   }
 
+  // נתיב להשמעה (בלי סיומת)
+  const playPath = remoteFileName.replace(/\.mp3$/i, '');
+
+  // נתיב אמיתי למחיקה (מה שחוזר מימות)
+  // לדוגמה: ivr/3/reply_xxx.wav
+  const deletePath = data.path || `ivr/3/${playPath}.wav`;
+
+  console.log('Yemot play path:', playPath);
+  console.log('Yemot delete path:', deletePath);
+
+  return { playPath, deletePath };
+}
+
   // data.path = ivr/3/welcome_xxx.mp3
   let playPath = remoteFileName.replace(/\.mp3$/i, '');  // רק: welcome_xxx
 
@@ -176,21 +189,19 @@ async function textToSpeechFile(text, fileName, callId) {   // ← הוספנו 
         throw new Error('Audio file missing or too small');
       }
 
-      const yemotPlayPath = await uploadToYemot(finalPath, fileName);
-      console.log('Uploaded to Yemot path:', yemotPlayPath);
+      const { playPath, deletePath } = await uploadToYemot(finalPath, fileName);
+console.log('Uploaded to Yemot path:', playPath);
 
-      // ===== תוספת חדשה: שמירת שם הקובץ לרשימת השיחה =====
-      if (callId) {
-        if (!callFiles.has(callId)) {
-          callFiles.set(callId, []);
-        }
-        callFiles.get(callId).push(fileName);
-        console.log('File saved for call:', callId, '→', fileName);
-      }
-      // ====================================================
+if (callId) {
+  if (!callFiles.has(callId)) {
+    callFiles.set(callId, []);
+  }
+  // שומרים את הנתיב האמיתי למחיקה (לא את שם קובץ ה-mp3)
+  callFiles.get(callId).push(deletePath);
+  console.log('File saved for call:', callId, '→', deletePath);
+}
 
-      return yemotPlayPath;
-
+return playPath;
     } catch (err) {
       lastError = err;
       console.error(`TTS attempt ${attempt} failed:`, err.message);
