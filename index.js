@@ -27,21 +27,31 @@ const conversations = new Map();
 const callFiles = new Map();
 
 // פונקציה למחיקת קובץ מימות המשיח
-async function deleteFromYemot(remoteFileName) {
-  if (!YEMOT_USER || !YEMOT_PASS) return;
+async function deleteFromYemot(deletePath) {
+  if (!YEMOT_USER || !YEMOT_PASS || !deletePath) return;
 
   try {
     const token = `${YEMOT_USER}:${YEMOT_PASS}`;
-    const what = `ivr2:3/${remoteFileName}`;
+
+    // ivr/3/xxx.wav → ivr2:3/xxx.wav
+    let what = String(deletePath).trim();
+
+    if (what.startsWith('ivr2:')) {
+      // כבר תקין
+    } else if (what.startsWith('ivr/')) {
+      what = 'ivr2:' + what.slice(4);
+    } else {
+      what = `ivr2:3/${what}`;
+    }
 
     const url = `https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(token)}&action=delete&what=${encodeURIComponent(what)}`;
 
     const res = await fetch(url);
     const data = await res.json();
 
-    console.log('Yemot delete:', remoteFileName, '→', JSON.stringify(data));
+    console.log('Yemot delete:', what, '→', JSON.stringify(data));
   } catch (err) {
-    console.error('Error deleting from Yemot:', remoteFileName, err.message);
+    console.error('Error deleting from Yemot:', deletePath, err.message);
   }
 }
 
