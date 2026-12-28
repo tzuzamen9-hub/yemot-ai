@@ -107,11 +107,14 @@ async function askGroqChat(history) {
     },
     body: JSON.stringify({
       model: 'openai/gpt-oss-120b',
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        ${now}. התאריך והשעה עכשיו בישראל: 
+           messages: [
+        {
+          role: 'system',
+          content: `${SYSTEM_PROMPT}
+התאריך והשעה עכשיו בישראל: ${now}.
 יש לך כלי חיפוש באינטרנט. השתמש בו בכל שאלה על חדשות, מזג אוויר, מחירים, זמנים, תוצאות ספורט, בעלי תפקידים או כל מידע שעשוי להשתנות, וגם כשאינך בטוח. אל תגיד שאין לך גישה לאינטרנט.
-אל תקריא קישורים או מקורות.`;
+אל תקריא קישורים או מקורות.`
+        },
         ...history
       ],
       tools: [
