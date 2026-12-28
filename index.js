@@ -260,6 +260,7 @@ async function textToSpeechFile(text, fileName, callId) {
       lastError = err;
       console.error(`TTS attempt ${attempt} failed:`, err.message);
       try { if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath); } catch (_) {}
+      if (err.status === 429) break; // המכסה נגמרה, אין טעם לנסות שוב
 
       if (attempt < maxRetries) {
         await new Promise(r => setTimeout(r, 500 * attempt));
