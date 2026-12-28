@@ -97,6 +97,7 @@ async function transcribeWithGroq(audioBuffer) {
 // תוכנת הבינה מלאכותית
 async function askGroqChat(history) {
   const groqChatUrl = 'https://api.groq.com/openai/v1/chat/completions';
+  const now = new Date().toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' });
 
   const response = await fetch(groqChatUrl, {
     method: 'POST',
@@ -108,6 +109,9 @@ async function askGroqChat(history) {
       model: 'openai/gpt-oss-120b',
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
+        ${now}. התאריך והשעה עכשיו בישראל: 
+יש לך כלי חיפוש באינטרנט. השתמש בו בכל שאלה על חדשות, מזג אוויר, מחירים, זמנים, תוצאות ספורט, בעלי תפקידים או כל מידע שעשוי להשתנות, וגם כשאינך בטוח. אל תגיד שאין לך גישה לאינטרנט.
+אל תקריא קישורים או מקורות.`;
         ...history
       ],
       tools: [
@@ -121,6 +125,8 @@ async function askGroqChat(history) {
 
   if (!response.ok) {
     const errText = await response.text();
+      console.log('Search used:', Boolean(data.choices?.[0]?.message?.executed_tools?.length)); // חדש
+  return (data.choices?.[0]?.message?.content || '').replace(/【[^】]*】/g, '').trim(); // חדש: מסיר סימוני מקורות
     throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
   }
 
