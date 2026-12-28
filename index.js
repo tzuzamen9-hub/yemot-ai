@@ -336,7 +336,7 @@ app.all('/yemot', upload.any(), async (req, res) => {
         console.error('TTS Fallback:', e);
       }
     }
-    return res.send('read=t-שלום במה אוכל לעזור דברו לאחר הצליל=user_audio,no,record');
+    return res.send('read=t-שלום ההקראה של גימיני קרסה במה אוכל לעזור דברו לאחר הצליל ולסיום סולמית =user_audio,no,record');
   }
 
   // שלב 2: תמלול ומענה עם Groq
