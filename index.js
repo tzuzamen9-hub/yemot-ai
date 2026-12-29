@@ -15,6 +15,7 @@ const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const YEMOT_USER = (process.env.YEMOT_USER || '').trim();
 const YEMOT_PASS = (process.env.YEMOT_PASS || '').trim();
+const API_SECRET = (process.env.API_SECRET || '').trim();
 
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 const GEMINI_VOICE = 'Charon'; // קולות נוספים: 'Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr', 'Aoede'
