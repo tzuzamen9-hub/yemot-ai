@@ -57,7 +57,7 @@ async function deleteFromYemot(deletePath) {
 }
 
 const SYSTEM_PROMPT = `אתה עוזר קולי טלפוני חכם, אמין ומדויק בעברית.
-ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, ראשי תיבות, סוגריים או רשימות.
+ענה תמיד בעברית ברורה, קצרה ותמציתית (1 עד 3 משפטים), המתאימה להקראה בטלפון, ללא כוכביות, ראשי תיבות, סוגריים או רשימות. תפתח ראשי תיבות.
 אם השאלה לא ברורה, בקש בנימוס לחזור עליה.`;
 
 function sanitizeForYemot(text) {
@@ -318,6 +318,10 @@ app.all('/yemot', upload.any(), async (req, res) => {
 
         if (fileRes.ok && !contentType.includes('application/json') && !contentType.includes('text/html')) {
           audioBuffer = Buffer.from(await fileRes.arrayBuffer());
+                  if (fileRes.ok && !contentType.includes('application/json') && !contentType.includes('text/html')) {
+          audioBuffer = Buffer.from(await fileRes.arrayBuffer());
+          deleteFromYemot(yemotPath); // חדש: מוחק את ההקלטה של המתקשר
+        }
         }
       } catch (err) {
         console.error('Error downloading file from Yemot:', err);
