@@ -276,6 +276,10 @@ app.all('/yemot', upload.any(), async (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 
   const params = { ...req.query, ...req.body };
+    if (!API_SECRET || params.secret !== API_SECRET) {
+    console.log('Unauthorized request to /yemot');
+    return res.status(403).send('');
+  }
   const callId = params.ApiCallId || 'default_call';
 
   if (params.hangup === 'yes' || params.Hangup === 'yes') {
