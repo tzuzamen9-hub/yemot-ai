@@ -212,13 +212,10 @@ async function textToSpeechFile(text, fileName, callId) {
 
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-preview-tts',
-        contents: [
-          {
-            parts: [{ text: `הקרא בקול את הטקסט הבא בדיוק כפי שהוא, בעברית, ללא תוספות:\n${text}` }],
-          },
-        ],
+        model: 'gemini-3.8-flash-lite-tts', // חדש
+        contents: [{ parts: [{ text }] }],   // חדש: רק הטקסט, בלי הוראות
         config: {
+          httpOptions: { timeout: 20000 },
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
