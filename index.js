@@ -161,7 +161,7 @@ async function askGroqChat(history) {
   if (!response.ok) {
     const errText = await response.text();
       console.log('Search used:', Boolean(data.choices?.[0]?.message?.executed_tools?.length)); // חדש
-  return (data.choices?.[0]?.message?.content || '').replace(/【[^】]*】/g, '').trim(); // חדש: מסיר סימוני מקורות
+  return expandAbbreviations((data.choices?.[0]?.message?.content || '').replace(/【[^】]*】/g, '').trim());
     throw new Error(`Groq Chat error: ${response.status} - ${errText}`);
   }
 
